@@ -1,7 +1,13 @@
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useFonts, BebasNeue_400Regular } from '@expo-google-fonts/bebas-neue';
+import {
+  useFonts,
+  Inter_300Light,
+  Inter_400Regular,
+  Inter_500Medium,
+  Inter_600SemiBold,
+} from '@expo-google-fonts/inter';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
@@ -9,7 +15,9 @@ import 'react-native-reanimated';
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
-import { CorduroyTheme } from '@/constants/corduroy-theme';
+import { OnboardingProvider, useOnboarding } from '@/context/OnboardingContext';
+import { Theme } from '@/constants/theme';
+import { getLastNotificationResponse } from '@/services/notifications';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -17,30 +25,71 @@ export const unstable_settings = {
   anchor: '(tabs)',
 };
 
+// Custom dark theme for navigation
+const ObsidianTheme = {
+  ...DarkTheme,
+  colors: {
+    ...DarkTheme.colors,
+    background: Theme.colors.background,
+    card: Theme.colors.card,
+    border: Theme.colors.border,
+    primary: Theme.colors.accent,
+    text: Theme.colors.text.primary,
+  },
+};
+
 // Navigation guard component
 function NavigationGuard({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
+  const { isComplete: onboardingComplete } = useOnboarding();
   const segments = useSegments();
   const router = useRouter();
 
+  // Handle app opened from notification (killed state)
   useEffect(() => {
-    if (loading) return;
+    if (loading || !user) return;
+
+    const handleInitialNotification = async () => {
+      const response = await getLastNotificationResponse();
+      if (response) {
+        const data = response.notification.request.content.data;
+        if (data?.screen === 'profile' || data?.type === 'submission_approved') {
+          // Delay navigation slightly to ensure the app is ready
+          setTimeout(() => {
+            router.push('/profile');
+          }, 100);
+        }
+      }
+    };
+
+    handleInitialNotification();
+  }, [user, loading]);
+
+  useEffect(() => {
+    if (loading || onboardingComplete === null) return;
 
     const inAuthGroup = segments[0] === 'login' || segments[0] === 'signup';
+    const inOnboarding = segments[0] === 'onboarding';
 
-    if (!user && !inAuthGroup) {
-      // User is not signed in and not on auth screen, redirect to login
+    // If onboarding not complete, redirect to onboarding
+    if (!onboardingComplete && !inOnboarding) {
+      router.replace('/onboarding');
+      return;
+    }
+
+    // If onboarding complete but no user and not on auth screen
+    if (onboardingComplete && !user && !inAuthGroup && !inOnboarding) {
       router.replace('/login');
     } else if (user && inAuthGroup) {
       // User is signed in but on auth screen, redirect to home
       router.replace('/(tabs)');
     }
-  }, [user, loading, segments]);
+  }, [user, loading, segments, onboardingComplete]);
 
-  if (loading) {
+  if (loading || onboardingComplete === null) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={CorduroyTheme.colors.gold.primary} />
+        <ActivityIndicator size="large" color={Theme.colors.accent} />
       </View>
     );
   }
@@ -49,9 +98,11 @@ function NavigationGuard({ children }: { children: React.ReactNode }) {
 }
 
 function RootLayoutContent() {
-  const colorScheme = useColorScheme();
   const [fontsLoaded] = useFonts({
-    BebasNeue_400Regular,
+    Inter_300Light,
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
   });
 
   useEffect(() => {
@@ -65,9 +116,10 @@ function RootLayoutContent() {
   }
 
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+    <ThemeProvider value={ObsidianTheme}>
       <NavigationGuard>
         <Stack>
+          <Stack.Screen name="onboarding" options={{ headerShown: false, animation: 'fade' }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="login" options={{ headerShown: false }} />
           <Stack.Screen name="signup" options={{ headerShown: false }} />
@@ -76,6 +128,7 @@ function RootLayoutContent() {
           <Stack.Screen name="profile" options={{ headerShown: false }} />
           <Stack.Screen name="record-challenge" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
           <Stack.Screen name="training-programs" options={{ headerShown: false }} />
+          <Stack.Screen name="admin" options={{ headerShown: false }} />
           <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
         </Stack>
       </NavigationGuard>
@@ -86,9 +139,11 @@ function RootLayoutContent() {
 
 export default function RootLayout() {
   return (
-    <AuthProvider>
-      <RootLayoutContent />
-    </AuthProvider>
+    <OnboardingProvider>
+      <AuthProvider>
+        <RootLayoutContent />
+      </AuthProvider>
+    </OnboardingProvider>
   );
 }
 
@@ -97,6 +152,6 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: CorduroyTheme.colors.navy.darkest,
+    backgroundColor: Theme.colors.background,
   },
 });

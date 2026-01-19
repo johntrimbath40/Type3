@@ -1,128 +1,107 @@
-import { Pressable, StyleSheet, Text, View, Dimensions } from 'react-native';
-import { Link, router } from 'expo-router';
-import { LinearGradient } from 'expo-linear-gradient';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withRepeat,
-  withTiming,
-  withSequence,
-  Easing,
-} from 'react-native-reanimated';
-import { useEffect } from 'react';
-import { CorduroyBackground, CorduroyCard, GoldButton } from '@/components/CorduroyBackground';
-import { CorduroyTheme } from '@/constants/corduroy-theme';
+import Svg, { Circle } from 'react-native-svg';
+import { Theme } from '@/constants/theme';
+import { useAuth } from '@/context/AuthContext';
+import { Icon } from '@/components/Icon';
 
-const { width } = Dimensions.get('window');
+const TOTAL_CHALLENGES = 100;
 
-function AnimatedGoldButton() {
-  const glow = useSharedValue(0.4);
-
-  useEffect(() => {
-    glow.value = withRepeat(
-      withSequence(
-        withTiming(0.7, { duration: 1500, easing: Easing.inOut(Easing.ease) }),
-        withTiming(0.4, { duration: 1500, easing: Easing.inOut(Easing.ease) })
-      ),
-      -1,
-      true
-    );
-  }, []);
-
-  const glowStyle = useAnimatedStyle(() => ({
-    opacity: glow.value,
-  }));
+function ProgressRing({ progress, size, strokeWidth }: {
+  progress: number;
+  size: number;
+  strokeWidth: number;
+}) {
+  const radius = (size - strokeWidth) / 2;
+  const circumference = radius * 2 * Math.PI;
+  const strokeDashoffset = circumference - (progress / 100) * circumference;
 
   return (
-    <Link href="/challenges" asChild>
-      <Pressable style={({ pressed }) => [pressed && styles.buttonPressed]}>
-        <View style={styles.buttonWrapper}>
-          <Animated.View style={[styles.buttonGlow, glowStyle]} />
-          <GoldButton style={styles.mainButton}>
-            <Text style={styles.buttonText}>START CHALLENGE</Text>
-          </GoldButton>
-        </View>
-      </Pressable>
-    </Link>
+    <Svg width={size} height={size} style={{ transform: [{ rotate: '-90deg' }] }}>
+      <Circle
+        cx={size / 2}
+        cy={size / 2}
+        r={radius}
+        stroke={Theme.colors.border}
+        strokeWidth={strokeWidth}
+        fill="none"
+      />
+      <Circle
+        cx={size / 2}
+        cy={size / 2}
+        r={radius}
+        stroke={Theme.colors.accent}
+        strokeWidth={strokeWidth}
+        fill="none"
+        strokeDasharray={circumference}
+        strokeDashoffset={strokeDashoffset}
+        strokeLinecap="round"
+      />
+    </Svg>
   );
 }
 
 export default function HomeScreen() {
+  const { userProfile } = useAuth();
+
+  const completedChallenges = userProfile?.completedChallenges || 0;
+  const progressPercent = (completedChallenges / TOTAL_CHALLENGES) * 100;
+
   return (
-    <CorduroyBackground>
+    <View style={styles.container}>
       <SafeAreaView style={styles.safeArea} edges={['top']}>
         {/* Header Navigation */}
         <View style={styles.header}>
           <Pressable
             style={({ pressed }) => [styles.headerButton, pressed && styles.headerButtonPressed]}
             onPress={() => router.push('/leaderboard')}>
-            <View style={styles.headerButtonInner}>
-              <Text style={styles.headerButtonIcon}>🏆</Text>
-            </View>
+            <Icon name="trophy" size={20} color={Theme.colors.text.secondary} strokeWidth={1.5} />
             <Text style={styles.headerButtonLabel}>Ranks</Text>
           </Pressable>
 
           <Pressable
             style={({ pressed }) => [styles.headerButton, pressed && styles.headerButtonPressed]}
             onPress={() => router.push('/profile')}>
-            <View style={[styles.headerButtonInner, styles.headerButtonGold]}>
-              <Text style={styles.headerButtonIcon}>👤</Text>
-            </View>
-            <Text style={styles.headerButtonLabel}>Profile</Text>
+            <Icon name="user" size={20} color={Theme.colors.accent} strokeWidth={1.5} />
+            <Text style={[styles.headerButtonLabel, styles.headerButtonLabelActive]}>Profile</Text>
           </Pressable>
         </View>
 
         <View style={styles.content}>
           {/* Title Section */}
           <View style={styles.titleContainer}>
-            <Text style={styles.title}>JOHNS APP</Text>
+            <Text style={styles.title}>TYPE3</Text>
             <View style={styles.titleUnderline} />
-            <Text style={styles.tagline}>PROVE YOUR STRENGTH</Text>
+            <Text style={styles.tagline}>CLIMB THE LEADERBOARD</Text>
           </View>
 
-          {/* Stats Card */}
-          <CorduroyCard style={styles.statsCard} featured>
-            <View style={styles.statsContent}>
-              <View style={styles.statItem}>
-                <Text style={styles.statNumber}>100</Text>
-                <Text style={styles.statLabel}>Challenges</Text>
+          {/* Main CTA Button */}
+          <Pressable
+            style={({ pressed }) => [styles.mainButton, pressed && styles.buttonPressed]}
+            onPress={() => router.push('/challenges')}>
+            <Text style={styles.buttonText}>START CHALLENGE</Text>
+            <Icon name="arrow-right" size={18} color={Theme.colors.text.inverse} strokeWidth={2} />
+          </Pressable>
+
+          {/* Progress Card - Compact */}
+          <View style={styles.statsCard}>
+            <View style={styles.progressContent}>
+              <View style={styles.progressRingContainer}>
+                <ProgressRing progress={progressPercent} size={48} strokeWidth={2} />
+                <View style={styles.progressRingInner}>
+                  <Text style={styles.progressPercent}>{Math.round(progressPercent)}%</Text>
+                </View>
               </View>
-              <View style={styles.statDivider} />
-              <View style={styles.statItem}>
-                <Text style={styles.statNumber}>4</Text>
-                <Text style={styles.statLabel}>Levels</Text>
-              </View>
-              <View style={styles.statDivider} />
-              <View style={styles.statItem}>
-                <Text style={styles.statNumber}>∞</Text>
-                <Text style={styles.statLabel}>Potential</Text>
+              <View style={styles.progressInfo}>
+                <Text style={styles.progressCount}>
+                  <Text style={styles.progressCountHighlight}>{completedChallenges}</Text>
+                  /{TOTAL_CHALLENGES}
+                </Text>
+                <Text style={styles.progressLabel}>COMPLETED</Text>
               </View>
             </View>
-          </CorduroyCard>
-
-          {/* Main CTA Button */}
-          <AnimatedGoldButton />
-
-          {/* Training Programs Card */}
-          <Pressable
-            style={({ pressed }) => [pressed && styles.programsCardPressed]}
-            onPress={() => router.push('/training-programs')}>
-            <CorduroyCard style={styles.programsCard} elevated>
-              <View style={styles.programsCardInner}>
-                <View style={styles.programsCardContent}>
-                  <Text style={styles.programsCardIcon}>📚</Text>
-                  <View style={styles.programsCardText}>
-                    <Text style={styles.programsCardTitle}>Training Programs</Text>
-                    <Text style={styles.programsCardSubtitle}>Expert 12-week programs</Text>
-                  </View>
-                </View>
-                <View style={styles.programsCardBadge}>
-                  <Text style={styles.programsCardBadgeText}>NEW</Text>
-                </View>
-              </View>
-            </CorduroyCard>
-          </Pressable>
+          </View>
         </View>
 
         {/* Bottom branding */}
@@ -132,11 +111,15 @@ export default function HomeScreen() {
           <View style={styles.brandLine} />
         </View>
       </SafeAreaView>
-    </CorduroyBackground>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Theme.colors.background,
+  },
   safeArea: {
     flex: 1,
   },
@@ -148,31 +131,20 @@ const styles = StyleSheet.create({
   },
   headerButton: {
     alignItems: 'center',
+    gap: 6,
   },
   headerButtonPressed: {
-    opacity: 0.7,
-  },
-  headerButtonInner: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: CorduroyTheme.colors.card.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
-    ...CorduroyTheme.borders.subtle,
-  },
-  headerButtonGold: {
-    ...CorduroyTheme.borders.gold,
-  },
-  headerButtonIcon: {
-    fontSize: 24,
+    opacity: 0.6,
   },
   headerButtonLabel: {
-    fontSize: 11,
-    color: CorduroyTheme.colors.text.secondary,
-    marginTop: 6,
-    fontWeight: '600',
-    letterSpacing: 1,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    letterSpacing: Theme.typography.tracking.wider,
+    textTransform: 'uppercase',
+  },
+  headerButtonLabelActive: {
+    color: Theme.colors.text.secondary,
   },
   content: {
     flex: 1,
@@ -185,130 +157,91 @@ const styles = StyleSheet.create({
     marginBottom: 40,
   },
   title: {
-    fontSize: 52,
-    fontFamily: 'BebasNeue_400Regular',
-    letterSpacing: 8,
-    color: CorduroyTheme.colors.text.cream,
-    textShadowColor: 'rgba(212, 175, 55, 0.3)',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 10,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: 56,
+    letterSpacing: Theme.typography.tracking.logo,
+    color: Theme.colors.text.primary,
   },
   titleUnderline: {
-    width: 60,
-    height: 3,
-    backgroundColor: CorduroyTheme.colors.gold.primary,
-    marginVertical: 12,
-    borderRadius: 2,
+    width: 48,
+    height: 1,
+    backgroundColor: Theme.colors.accent,
+    marginVertical: 16,
   },
   tagline: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: CorduroyTheme.colors.text.secondary,
-    letterSpacing: 6,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    letterSpacing: Theme.typography.tracking.widest,
   },
   statsCard: {
     width: '100%',
-    marginBottom: 40,
+    backgroundColor: Theme.colors.card,
+    borderRadius: Theme.radius.md,
+    marginTop: 32,
+    ...Theme.borders.thin,
   },
-  statsContent: {
+  progressContent: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-around',
-    paddingVertical: 24,
-    paddingHorizontal: 16,
+    padding: 16,
+    gap: 14,
   },
-  statItem: {
+  progressRingContainer: {
+    position: 'relative',
+    width: 48,
+    height: 48,
+  },
+  progressRingInner: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    justifyContent: 'center',
     alignItems: 'center',
+  },
+  progressPercent: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.primary,
+  },
+  progressInfo: {
     flex: 1,
   },
-  statNumber: {
-    fontSize: 32,
-    fontWeight: '800',
-    color: CorduroyTheme.colors.gold.primary,
-    marginBottom: 4,
+  progressCount: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.lg,
+    color: Theme.colors.text.muted,
   },
-  statLabel: {
-    fontSize: 11,
-    color: CorduroyTheme.colors.text.secondary,
-    textTransform: 'uppercase',
-    letterSpacing: 2,
-    fontWeight: '600',
+  progressCountHighlight: {
+    color: Theme.colors.text.primary,
   },
-  statDivider: {
-    width: 1,
-    height: 50,
-    backgroundColor: CorduroyTheme.colors.gold.muted,
-  },
-  buttonWrapper: {
-    position: 'relative',
-  },
-  buttonGlow: {
-    position: 'absolute',
-    top: -8,
-    left: -8,
-    right: -8,
-    bottom: -8,
-    backgroundColor: CorduroyTheme.colors.gold.primary,
-    borderRadius: 20,
+  progressLabel: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    letterSpacing: Theme.typography.tracking.wider,
   },
   mainButton: {
-    paddingVertical: 20,
-    paddingHorizontal: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Theme.colors.accent,
+    paddingVertical: 18,
+    paddingHorizontal: 48,
+    borderRadius: Theme.radius.md,
+    gap: 12,
   },
   buttonPressed: {
-    transform: [{ scale: 0.98 }],
-  },
-  buttonText: {
-    color: CorduroyTheme.colors.navy.darkest,
-    fontSize: 16,
-    fontWeight: '800',
-    letterSpacing: 3,
-    textAlign: 'center',
-  },
-  programsCard: {
-    width: '100%',
-    marginTop: 32,
-  },
-  programsCardPressed: {
     opacity: 0.9,
     transform: [{ scale: 0.98 }],
   },
-  programsCardInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 18,
-  },
-  programsCardContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-  },
-  programsCardIcon: {
-    fontSize: 28,
-  },
-  programsCardText: {},
-  programsCardTitle: {
-    color: CorduroyTheme.colors.text.cream,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  programsCardSubtitle: {
-    color: CorduroyTheme.colors.text.secondary,
-    fontSize: 12,
-    marginTop: 2,
-  },
-  programsCardBadge: {
-    backgroundColor: CorduroyTheme.colors.gold.primary,
-    paddingVertical: 5,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-  },
-  programsCardBadgeText: {
-    color: CorduroyTheme.colors.navy.darkest,
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1,
+  buttonText: {
+    fontFamily: Theme.typography.fontFamily.regular,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.inverse,
+    letterSpacing: Theme.typography.tracking.widest,
   },
   bottomBranding: {
     flexDirection: 'row',
@@ -318,14 +251,14 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   brandLine: {
-    width: 40,
+    width: 32,
     height: 1,
-    backgroundColor: CorduroyTheme.colors.gold.muted,
+    backgroundColor: Theme.colors.border,
   },
   brandText: {
-    fontSize: 10,
-    color: CorduroyTheme.colors.text.muted,
-    letterSpacing: 3,
-    fontWeight: '600',
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    letterSpacing: Theme.typography.tracking.widest,
   },
 });

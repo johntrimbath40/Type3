@@ -9,6 +9,7 @@ export interface UserProfile {
   displayName: string;
   avatar: string; // Emoji for fallback
   photoURL?: string; // Profile picture URL from Firebase Storage
+  pushToken?: string; // Expo push notification token
   createdAt: Timestamp;
   completedChallenges: number;
   totalXP: number;
@@ -20,6 +21,9 @@ export interface UserProfile {
 // Submission status
 export type SubmissionStatus = 'pending' | 'approved' | 'rejected';
 
+// Proof type for challenge submissions
+export type ProofType = 'video' | 'screenshot';
+
 // Challenge submission record
 export interface Submission {
   id: string;
@@ -27,7 +31,8 @@ export interface Submission {
   challengeId: string;
   challengeName: string;
   challengeIcon: string;
-  videoUrl: string;
+  videoUrl: string; // URL for video or image
+  proofType: ProofType; // Type of proof submitted
   resultValue: string; // "315 lbs" or "19:45"
   notes: string;
   status: SubmissionStatus;
@@ -36,6 +41,7 @@ export interface Submission {
   reviewedBy?: string;
   rejectionReason?: string;
   xpAwarded?: boolean; // Tracks if XP was already credited to prevent double-counting
+  autoCompleted?: boolean; // Flag for auto-completed progression challenges
 }
 
 // Leaderboard entry
@@ -57,6 +63,7 @@ export interface CreateSubmissionInput {
   challengeName: string;
   challengeIcon: string;
   videoUrl: string;
+  proofType: ProofType;
   resultValue: string;
   notes: string;
 }
@@ -73,6 +80,7 @@ export interface UpdateUserProfileInput {
   displayName?: string;
   avatar?: string;
   photoURL?: string;
+  pushToken?: string;
   completedChallenges?: number;
   totalXP?: number;
   streak?: number;

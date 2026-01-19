@@ -13,22 +13,22 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
-import { CorduroyBackground, CorduroyCard } from '@/components/CorduroyBackground';
-import { CorduroyTheme } from '@/constants/corduroy-theme';
+import { Theme } from '@/constants/theme';
+import { Icon, IconName, getIconFromEmoji } from '@/components/Icon';
 import { useAuth } from '@/context/AuthContext';
-import { getUserSubmissions, calculateLevel, xpForNextLevel, updateUserProfile } from '@/services/firestore';
+import { getUserSubmissions, calculateLevel, xpForNextLevel, updateUserProfile, ADMIN_EMAIL } from '@/services/firestore';
 import { uploadProfilePicture } from '@/services/storage';
 import { Submission } from '@/types/firebase';
+import ShareModal from '@/components/ShareModal';
 
 const { width } = Dimensions.get('window');
 
 interface PersonalRecord {
   id: string;
   name: string;
-  icon: string;
+  icon: IconName;
   value: string;
   date: string;
   category: string;
@@ -37,53 +37,33 @@ interface PersonalRecord {
 interface Achievement {
   id: string;
   name: string;
-  icon: string;
+  icon: IconName;
   description: string;
   unlocked: boolean;
   progress?: number;
   total?: number;
 }
 
-const userProfile = {
-  username: 'JohnT',
-  avatar: '💪',
-  level: 24,
-  xp: 7450,
-  xpToNextLevel: 10000,
-  totalCompleted: 64,
-  totalChallenges: 100,
-  rank: 6,
-  totalUsers: 1247,
-  streak: 12,
-  longestStreak: 28,
-  joinDate: 'Jan 2024',
-  stats: {
-    strength: 28,
-    cardio: 20,
-    bodyweight: 16,
-  },
-};
-
 const personalRecords: PersonalRecord[] = [
-  { id: '1', name: 'Bench Press', icon: '🏋️', value: '285 lbs', date: 'Dec 15', category: 'Strength' },
-  { id: '2', name: 'Squat', icon: '🦵', value: '365 lbs', date: 'Dec 10', category: 'Strength' },
-  { id: '3', name: 'Deadlift', icon: '💪', value: '405 lbs', date: 'Nov 28', category: 'Strength' },
-  { id: '4', name: '5K Run', icon: '🏃', value: '21:32', date: 'Dec 8', category: 'Cardio' },
-  { id: '5', name: 'Pull-ups', icon: '🔥', value: '18 reps', date: 'Dec 12', category: 'Bodyweight' },
-  { id: '6', name: 'Push-ups', icon: '✊', value: '62 reps', date: 'Dec 5', category: 'Bodyweight' },
+  { id: '1', name: 'Bench Press', icon: 'dumbbell', value: '285 lbs', date: 'Dec 15', category: 'Strength' },
+  { id: '2', name: 'Squat', icon: 'dumbbell', value: '365 lbs', date: 'Dec 10', category: 'Strength' },
+  { id: '3', name: 'Deadlift', icon: 'dumbbell', value: '405 lbs', date: 'Nov 28', category: 'Strength' },
+  { id: '4', name: '5K Run', icon: 'footprints', value: '21:32', date: 'Dec 8', category: 'Cardio' },
+  { id: '5', name: 'Pull-ups', icon: 'flame', value: '18 reps', date: 'Dec 12', category: 'Bodyweight' },
+  { id: '6', name: 'Push-ups', icon: 'activity', value: '62 reps', date: 'Dec 5', category: 'Bodyweight' },
 ];
 
 const achievements: Achievement[] = [
-  { id: '1', name: 'First Blood', icon: '🩸', description: 'Complete your first challenge', unlocked: true },
-  { id: '2', name: 'Week Warrior', icon: '⚔️', description: '7 day streak', unlocked: true },
-  { id: '3', name: 'Month Master', icon: '📅', description: '30 day streak', unlocked: false, progress: 12, total: 30 },
-  { id: '4', name: 'Century Club', icon: '💯', description: 'Complete 100 challenges', unlocked: false, progress: 64, total: 100 },
-  { id: '5', name: 'Iron Will', icon: '🔩', description: 'Complete all strength challenges', unlocked: false, progress: 28, total: 40 },
-  { id: '6', name: 'Marathon Mind', icon: '🏃', description: 'Complete all cardio challenges', unlocked: false, progress: 20, total: 30 },
-  { id: '7', name: 'Body Master', icon: '🧘', description: 'Complete all bodyweight challenges', unlocked: false, progress: 16, total: 30 },
-  { id: '8', name: 'Elite Status', icon: '👑', description: 'Reach top 10 on leaderboard', unlocked: true },
-  { id: '9', name: 'Unstoppable', icon: '🚀', description: 'Complete 5 challenges in one day', unlocked: true },
-  { id: '10', name: 'Early Bird', icon: '🌅', description: 'Complete a challenge before 6am', unlocked: false },
+  { id: '1', name: 'First Blood', icon: 'target', description: 'Complete your first challenge', unlocked: true },
+  { id: '2', name: 'Week Warrior', icon: 'zap', description: '7 day streak', unlocked: true },
+  { id: '3', name: 'Month Master', icon: 'calendar', description: '30 day streak', unlocked: false, progress: 12, total: 30 },
+  { id: '4', name: 'Century Club', icon: 'award', description: 'Complete 100 challenges', unlocked: false, progress: 64, total: 100 },
+  { id: '5', name: 'Iron Will', icon: 'dumbbell', description: 'Complete all strength challenges', unlocked: false, progress: 28, total: 40 },
+  { id: '6', name: 'Marathon Mind', icon: 'footprints', description: 'Complete all cardio challenges', unlocked: false, progress: 20, total: 30 },
+  { id: '7', name: 'Body Master', icon: 'activity', description: 'Complete all bodyweight challenges', unlocked: false, progress: 16, total: 30 },
+  { id: '8', name: 'Elite Status', icon: 'crown', description: 'Reach top 10 on leaderboard', unlocked: true },
+  { id: '9', name: 'Unstoppable', icon: 'flame', description: 'Complete 5 challenges in one day', unlocked: true },
+  { id: '10', name: 'Early Bird', icon: 'sun', description: 'Complete a challenge before 6am', unlocked: false },
 ];
 
 function ProgressRing({ progress, size, strokeWidth, color }: {
@@ -102,7 +82,7 @@ function ProgressRing({ progress, size, strokeWidth, color }: {
         cx={size / 2}
         cy={size / 2}
         r={radius}
-        stroke={CorduroyTheme.colors.navy.light}
+        stroke={Theme.colors.border}
         strokeWidth={strokeWidth}
         fill="none"
       />
@@ -124,14 +104,14 @@ function ProgressRing({ progress, size, strokeWidth, color }: {
 function StatCard({ label, value, icon, color, delay }: {
   label: string;
   value: number;
-  icon: string;
+  icon: IconName;
   color: string;
   delay: number;
 }) {
   return (
     <Animated.View entering={FadeInUp.delay(delay).duration(400)} style={styles.statCard}>
       <View style={[styles.statCardInner, { borderColor: `${color}40` }]}>
-        <Text style={styles.statCardIcon}>{icon}</Text>
+        <Icon name={icon} size={16} color={color} strokeWidth={1.5} />
         <Text style={[styles.statCardValue, { color }]}>{value}</Text>
         <Text style={styles.statCardLabel}>{label}</Text>
       </View>
@@ -144,9 +124,12 @@ function AchievementBadge({ achievement, index }: { achievement: Achievement; in
     <Animated.View entering={FadeInDown.delay(400 + index * 50).duration(400)}>
       <View style={[styles.achievementCard, !achievement.unlocked && styles.achievementLocked]}>
         <View style={[styles.achievementIcon, !achievement.unlocked && styles.achievementIconLocked]}>
-          <Text style={[styles.achievementEmoji, !achievement.unlocked && styles.achievementEmojiLocked]}>
-            {achievement.icon}
-          </Text>
+          <Icon
+            name={achievement.icon}
+            size={24}
+            color={achievement.unlocked ? Theme.colors.text.primary : Theme.colors.text.muted}
+            strokeWidth={1.5}
+          />
         </View>
         <View style={styles.achievementInfo}>
           <Text style={[styles.achievementName, !achievement.unlocked && styles.achievementNameLocked]}>
@@ -171,7 +154,7 @@ function AchievementBadge({ achievement, index }: { achievement: Achievement; in
         </View>
         {achievement.unlocked && (
           <View style={styles.unlockedBadge}>
-            <Text style={styles.unlockedText}>✓</Text>
+            <Icon name="check" size={14} color={Theme.colors.text.inverse} strokeWidth={2} />
           </View>
         )}
       </View>
@@ -179,14 +162,24 @@ function AchievementBadge({ achievement, index }: { achievement: Achievement; in
   );
 }
 
+const testChallenge = {
+  name: '315lb Bench Press',
+  icon: '🏋️',
+  category: 'Strength',
+  difficulty: 'Elite' as const,
+  metric: '315 lbs',
+  completedValue: '320 lbs',
+  completedAt: new Date(),
+};
+
 export default function ProfileScreen() {
   const [activeTab, setActiveTab] = useState<'records' | 'achievements'>('records');
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [loadingSubmissions, setLoadingSubmissions] = useState(true);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
   const { user, userProfile, signOut, loading, refreshUserProfile } = useAuth();
 
-  // Fetch user submissions
   useEffect(() => {
     if (user) {
       getUserSubmissions(user.uid)
@@ -259,7 +252,6 @@ export default function ProfileScreen() {
     );
   };
 
-  // Use userProfile data or defaults
   const profile = {
     username: userProfile?.displayName || 'User',
     avatar: userProfile?.avatar || '💪',
@@ -269,7 +261,7 @@ export default function ProfileScreen() {
     xpToNextLevel: xpForNextLevel(userProfile?.level || 1),
     totalCompleted: userProfile?.completedChallenges || 0,
     totalChallenges: 100,
-    rank: 0, // Would need to fetch from leaderboard
+    rank: 0,
     streak: userProfile?.streak || 0,
   };
 
@@ -278,25 +270,23 @@ export default function ProfileScreen() {
 
   if (loading) {
     return (
-      <CorduroyBackground>
+      <View style={styles.container}>
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={CorduroyTheme.colors.gold.primary} />
+          <ActivityIndicator size="large" color={Theme.colors.accent} />
         </View>
-      </CorduroyBackground>
+      </View>
     );
   }
 
   return (
-    <CorduroyBackground>
+    <View style={styles.container}>
       <SafeAreaView style={styles.safeArea} edges={['top']}>
         {/* Header */}
         <Animated.View entering={FadeInDown.duration(400)} style={styles.header}>
           <Pressable
             onPress={() => router.back()}
-            style={({ pressed }) => [styles.backButton, pressed && styles.backButtonPressed]}>
-            <View style={styles.backButtonInner}>
-              <Text style={styles.backText}>←</Text>
-            </View>
+            style={({ pressed }) => [styles.headerButton, pressed && styles.headerButtonPressed]}>
+            <Icon name="arrow-left" size={20} color={Theme.colors.text.primary} strokeWidth={1.5} />
           </Pressable>
           <View style={styles.headerCenter}>
             <Text style={styles.headerTitle}>PROFILE</Text>
@@ -304,17 +294,15 @@ export default function ProfileScreen() {
           </View>
           <Pressable
             onPress={handleLogout}
-            style={({ pressed }) => [styles.logoutButton, pressed && styles.backButtonPressed]}>
-            <View style={styles.logoutButtonInner}>
-              <Text style={styles.logoutText}>↪</Text>
-            </View>
+            style={({ pressed }) => [styles.headerButton, pressed && styles.headerButtonPressed]}>
+            <Icon name="arrow-right" size={20} color={Theme.colors.error} strokeWidth={1.5} />
           </Pressable>
         </Animated.View>
 
-        <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+        <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false} keyboardDismissMode="on-drag">
           {/* Profile Card */}
           <Animated.View entering={FadeInDown.delay(100).duration(500)} style={styles.profileCardWrapper}>
-            <CorduroyCard style={styles.profileCard} featured>
+            <View style={styles.profileCard}>
               {/* Avatar & Level */}
               <View style={styles.avatarSection}>
                 <Pressable
@@ -322,21 +310,21 @@ export default function ProfileScreen() {
                   disabled={uploadingPhoto}
                   style={({ pressed }) => [pressed && { opacity: 0.8 }]}>
                   <View style={styles.avatarWrapper}>
-                    <ProgressRing progress={xpPercent} size={100} strokeWidth={4} color={CorduroyTheme.colors.gold.primary} />
+                    <ProgressRing progress={xpPercent} size={100} strokeWidth={2} color={Theme.colors.accent} />
                     <View style={styles.avatarInner}>
                       {uploadingPhoto ? (
-                        <ActivityIndicator size="small" color={CorduroyTheme.colors.gold.primary} />
+                        <ActivityIndicator size="small" color={Theme.colors.accent} />
                       ) : profile.photoURL ? (
                         <Image source={{ uri: profile.photoURL }} style={styles.avatarImage} />
                       ) : (
-                        <Text style={styles.avatarText}>{profile.avatar}</Text>
+                        <Icon name="user" size={36} color={Theme.colors.text.primary} strokeWidth={1.5} />
                       )}
                     </View>
                     <View style={styles.levelBadge}>
                       <Text style={styles.levelText}>{profile.level}</Text>
                     </View>
                     <View style={styles.editBadge}>
-                      <Text style={styles.editBadgeText}>📷</Text>
+                      <Icon name="camera" size={12} color={Theme.colors.text.primary} strokeWidth={1.5} />
                     </View>
                   </View>
                 </Pressable>
@@ -348,41 +336,44 @@ export default function ProfileScreen() {
               <View style={styles.quickStats}>
                 <View style={styles.quickStat}>
                   <Text style={styles.quickStatValue}>{profile.rank > 0 ? `#${profile.rank}` : '-'}</Text>
-                  <Text style={styles.quickStatLabel}>Global Rank</Text>
+                  <Text style={styles.quickStatLabel}>GLOBAL RANK</Text>
                 </View>
                 <View style={styles.quickStatDivider} />
                 <View style={styles.quickStat}>
-                  <Text style={styles.quickStatValue}>🔥 {profile.streak}</Text>
-                  <Text style={styles.quickStatLabel}>Day Streak</Text>
+                  <View style={styles.quickStatRow}>
+                    <Icon name="flame" size={16} color={Theme.colors.text.primary} strokeWidth={1.5} />
+                    <Text style={styles.quickStatValue}>{profile.streak}</Text>
+                  </View>
+                  <Text style={styles.quickStatLabel}>DAY STREAK</Text>
                 </View>
                 <View style={styles.quickStatDivider} />
                 <View style={styles.quickStat}>
                   <Text style={styles.quickStatValue}>{profile.totalCompleted}</Text>
-                  <Text style={styles.quickStatLabel}>Completed</Text>
+                  <Text style={styles.quickStatLabel}>COMPLETED</Text>
                 </View>
               </View>
-            </CorduroyCard>
+            </View>
           </Animated.View>
 
           {/* Completion Progress */}
           <Animated.View entering={FadeInDown.delay(200).duration(500)} style={styles.progressSection}>
             <Text style={styles.sectionTitle}>CHALLENGE PROGRESS</Text>
-            <CorduroyCard style={styles.progressCard}>
+            <View style={styles.progressCard}>
               <View style={styles.progressCardContent}>
                 <View style={styles.progressRingContainer}>
-                  <ProgressRing progress={completionPercent} size={120} strokeWidth={10} color={CorduroyTheme.colors.gold.primary} />
+                  <ProgressRing progress={completionPercent} size={120} strokeWidth={3} color={Theme.colors.accent} />
                   <View style={styles.progressRingInner}>
                     <Text style={styles.progressPercent}>{Math.round(completionPercent)}%</Text>
-                    <Text style={styles.progressLabel}>Complete</Text>
+                    <Text style={styles.progressLabel}>COMPLETE</Text>
                   </View>
                 </View>
                 <View style={styles.progressStats}>
-                  <StatCard label="Approved" value={submissions.filter(s => s.status === 'approved').length} icon="✓" color="#4a9f6e" delay={300} />
-                  <StatCard label="Pending" value={submissions.filter(s => s.status === 'pending').length} icon="⏳" color="#d4af37" delay={350} />
-                  <StatCard label="Rejected" value={submissions.filter(s => s.status === 'rejected').length} icon="✗" color="#c45c5c" delay={400} />
+                  <StatCard label="Approved" value={submissions.filter(s => s.status === 'approved').length} icon="check" color={Theme.colors.success} delay={300} />
+                  <StatCard label="Pending" value={submissions.filter(s => s.status === 'pending').length} icon="clock" color={Theme.colors.warning} delay={350} />
+                  <StatCard label="Rejected" value={submissions.filter(s => s.status === 'rejected').length} icon="x" color={Theme.colors.error} delay={400} />
                 </View>
               </View>
-            </CorduroyCard>
+            </View>
           </Animated.View>
 
           {/* Tabs */}
@@ -413,7 +404,7 @@ export default function ProfileScreen() {
                   style={styles.recordCard}>
                   <View style={styles.recordLeft}>
                     <View style={styles.recordIcon}>
-                      <Text style={styles.recordEmoji}>{record.icon}</Text>
+                      <Icon name={record.icon} size={20} color={Theme.colors.text.primary} strokeWidth={1.5} />
                     </View>
                     <View style={styles.recordInfo}>
                       <Text style={styles.recordName}>{record.name}</Text>
@@ -443,14 +434,51 @@ export default function ProfileScreen() {
             </View>
           )}
 
+          {/* Test Share Button */}
+          <View style={styles.testShareContainer}>
+            <Pressable
+              style={({ pressed }) => [styles.testShareButton, pressed && { opacity: 0.8 }]}
+              onPress={() => setShowShareModal(true)}>
+              <Icon name="share" size={20} color={Theme.colors.text.inverse} strokeWidth={1.5} />
+              <Text style={styles.testShareText}>Test Share Modal</Text>
+            </Pressable>
+          </View>
+
+          {/* Admin Panel Link */}
+          {user?.email === ADMIN_EMAIL && (
+            <View style={styles.adminContainer}>
+              <Pressable
+                style={({ pressed }) => [styles.adminButton, pressed && { opacity: 0.8 }]}
+                onPress={() => router.push('/admin')}>
+                <Icon name="shield" size={24} color={Theme.colors.error} strokeWidth={1.5} />
+                <View style={styles.adminTextContainer}>
+                  <Text style={styles.adminText}>Admin Panel</Text>
+                  <Text style={styles.adminSubtext}>Review pending submissions</Text>
+                </View>
+                <Icon name="chevron-right" size={20} color={Theme.colors.error} strokeWidth={1.5} />
+              </Pressable>
+            </View>
+          )}
+
           <View style={{ height: 100 }} />
         </ScrollView>
+
+        {/* Share Modal */}
+        <ShareModal
+          visible={showShareModal}
+          onClose={() => setShowShareModal(false)}
+          challenge={testChallenge}
+        />
       </SafeAreaView>
-    </CorduroyBackground>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Theme.colors.background,
+  },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
@@ -466,63 +494,32 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 16,
   },
-  backButton: {
-    width: 48,
-    height: 48,
-  },
-  backButtonPressed: {
-    opacity: 0.7,
-  },
-  backButtonInner: {
+  headerButton: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: CorduroyTheme.colors.card.primary,
+    backgroundColor: Theme.colors.card,
     justifyContent: 'center',
     alignItems: 'center',
-    ...CorduroyTheme.borders.subtle,
+    ...Theme.borders.thin,
   },
-  backText: {
-    color: CorduroyTheme.colors.text.cream,
-    fontSize: 22,
-    fontWeight: '600',
+  headerButtonPressed: {
+    opacity: 0.7,
   },
   headerCenter: {
     alignItems: 'center',
   },
   headerTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: CorduroyTheme.colors.text.cream,
-    letterSpacing: 4,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xl,
+    color: Theme.colors.text.primary,
+    letterSpacing: Theme.typography.tracking.widest,
   },
   headerUnderline: {
     width: 40,
-    height: 2,
-    backgroundColor: CorduroyTheme.colors.gold.primary,
+    height: 1,
+    backgroundColor: Theme.colors.accent,
     marginTop: 8,
-    borderRadius: 1,
-  },
-  headerRight: {
-    width: 48,
-  },
-  logoutButton: {
-    width: 48,
-    height: 48,
-  },
-  logoutButtonInner: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: CorduroyTheme.colors.card.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
-    ...CorduroyTheme.borders.subtle,
-  },
-  logoutText: {
-    color: CorduroyTheme.colors.error,
-    fontSize: 22,
-    fontWeight: '600',
   },
   scrollView: {
     flex: 1,
@@ -532,7 +529,10 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   profileCard: {
+    backgroundColor: Theme.colors.card,
+    borderRadius: Theme.radius.lg,
     padding: 24,
+    ...Theme.borders.thin,
   },
   avatarSection: {
     alignItems: 'center',
@@ -549,12 +549,9 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: CorduroyTheme.colors.gold.subtle,
+    backgroundColor: Theme.colors.cardElevated,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  avatarText: {
-    fontSize: 40,
   },
   avatarImage: {
     width: 80,
@@ -568,14 +565,10 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: CorduroyTheme.colors.card.primary,
+    backgroundColor: Theme.colors.card,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 2,
-    borderColor: CorduroyTheme.colors.gold.primary,
-  },
-  editBadgeText: {
-    fontSize: 12,
+    ...Theme.borders.thin,
   },
   levelBadge: {
     position: 'absolute',
@@ -584,69 +577,77 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: CorduroyTheme.colors.gold.primary,
+    backgroundColor: Theme.colors.accent,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 3,
-    borderColor: CorduroyTheme.colors.navy.darkest,
   },
   levelText: {
-    color: CorduroyTheme.colors.navy.darkest,
-    fontSize: 14,
-    fontWeight: '800',
+    fontFamily: Theme.typography.fontFamily.medium,
+    color: Theme.colors.text.inverse,
+    fontSize: Theme.typography.size.sm,
   },
   username: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: CorduroyTheme.colors.text.cream,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size['3xl'],
+    color: Theme.colors.text.primary,
+    letterSpacing: Theme.typography.tracking.wider,
     marginBottom: 4,
   },
   xpText: {
-    fontSize: 12,
-    color: CorduroyTheme.colors.text.secondary,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.secondary,
+    letterSpacing: Theme.typography.tracking.wide,
   },
   quickStats: {
     flexDirection: 'row',
     justifyContent: 'space-around',
     alignItems: 'center',
-    backgroundColor: CorduroyTheme.colors.navy.dark,
-    borderRadius: 16,
+    backgroundColor: Theme.colors.cardElevated,
+    borderRadius: Theme.radius.lg,
     padding: 16,
-    ...CorduroyTheme.borders.subtle,
+    ...Theme.borders.thin,
   },
   quickStat: {
     alignItems: 'center',
   },
+  quickStatRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
   quickStatValue: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: CorduroyTheme.colors.text.cream,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xl,
+    color: Theme.colors.text.primary,
     marginBottom: 4,
   },
   quickStatLabel: {
-    fontSize: 11,
-    color: CorduroyTheme.colors.text.muted,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    letterSpacing: Theme.typography.tracking.wider,
   },
   quickStatDivider: {
     width: 1,
     height: 40,
-    backgroundColor: CorduroyTheme.colors.gold.muted,
+    backgroundColor: Theme.colors.border,
   },
   progressSection: {
     marginHorizontal: 20,
     marginBottom: 24,
   },
   sectionTitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: CorduroyTheme.colors.text.muted,
-    letterSpacing: 2,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    letterSpacing: Theme.typography.tracking.widest,
     marginBottom: 16,
   },
   progressCard: {
-    padding: 0,
+    backgroundColor: Theme.colors.card,
+    borderRadius: Theme.radius.lg,
+    ...Theme.borders.thin,
   },
   progressCardContent: {
     flexDirection: 'row',
@@ -667,70 +668,69 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   progressPercent: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: CorduroyTheme.colors.gold.primary,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size['2xl'],
+    color: Theme.colors.text.primary,
   },
   progressLabel: {
-    fontSize: 10,
-    color: CorduroyTheme.colors.text.muted,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    letterSpacing: Theme.typography.tracking.wider,
   },
   progressStats: {
     flex: 1,
     gap: 8,
   },
   statCard: {
-    borderRadius: 12,
+    borderRadius: Theme.radius.md,
     overflow: 'hidden',
   },
   statCardInner: {
     flexDirection: 'row',
     alignItems: 'center',
     padding: 12,
-    borderRadius: 12,
-    backgroundColor: CorduroyTheme.colors.navy.dark,
+    borderRadius: Theme.radius.md,
+    backgroundColor: Theme.colors.cardElevated,
     borderWidth: 1,
-  },
-  statCardIcon: {
-    fontSize: 16,
-    marginRight: 10,
+    gap: 8,
   },
   statCardValue: {
-    fontSize: 18,
-    fontWeight: '800',
-    marginRight: 8,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.lg,
   },
   statCardLabel: {
-    fontSize: 12,
-    color: CorduroyTheme.colors.text.muted,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    letterSpacing: Theme.typography.tracking.wide,
   },
   tabsContainer: {
     flexDirection: 'row',
     marginHorizontal: 20,
     marginBottom: 16,
-    backgroundColor: CorduroyTheme.colors.card.primary,
-    borderRadius: 12,
+    backgroundColor: Theme.colors.card,
+    borderRadius: Theme.radius.lg,
     padding: 4,
-    ...CorduroyTheme.borders.subtle,
+    ...Theme.borders.thin,
   },
   tab: {
     flex: 1,
     paddingVertical: 12,
-    borderRadius: 10,
+    borderRadius: Theme.radius.md,
     alignItems: 'center',
   },
   tabActive: {
-    backgroundColor: CorduroyTheme.colors.gold.primary,
+    backgroundColor: Theme.colors.accent,
   },
   tabText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: CorduroyTheme.colors.text.secondary,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.secondary,
+    letterSpacing: Theme.typography.tracking.wide,
   },
   tabTextActive: {
-    color: CorduroyTheme.colors.navy.darkest,
+    color: Theme.colors.text.inverse,
   },
   recordsContainer: {
     paddingHorizontal: 20,
@@ -740,10 +740,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: CorduroyTheme.colors.card.primary,
-    borderRadius: 16,
+    backgroundColor: Theme.colors.card,
+    borderRadius: Theme.radius.lg,
     padding: 16,
-    ...CorduroyTheme.borders.subtle,
+    ...Theme.borders.thin,
   },
   recordLeft: {
     flexDirection: 'row',
@@ -752,64 +752,65 @@ const styles = StyleSheet.create({
   recordIcon: {
     width: 48,
     height: 48,
-    borderRadius: 12,
-    backgroundColor: CorduroyTheme.colors.gold.subtle,
+    borderRadius: Theme.radius.md,
+    backgroundColor: Theme.colors.cardElevated,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 14,
-    ...CorduroyTheme.borders.gold,
-  },
-  recordEmoji: {
-    fontSize: 24,
+    ...Theme.borders.thin,
   },
   recordInfo: {},
   recordName: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: CorduroyTheme.colors.text.cream,
+    fontFamily: Theme.typography.fontFamily.regular,
+    fontSize: Theme.typography.size.base,
+    color: Theme.colors.text.primary,
     marginBottom: 2,
   },
   recordCategory: {
-    fontSize: 12,
-    color: CorduroyTheme.colors.text.muted,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    letterSpacing: Theme.typography.tracking.wide,
   },
   recordRight: {
     alignItems: 'flex-end',
   },
   recordValue: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: CorduroyTheme.colors.gold.primary,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.lg,
+    color: Theme.colors.text.primary,
     marginBottom: 2,
   },
   recordDate: {
-    fontSize: 11,
-    color: CorduroyTheme.colors.text.muted,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
   },
   achievementsContainer: {
     paddingHorizontal: 20,
     gap: 12,
   },
   achievementsSummary: {
-    backgroundColor: CorduroyTheme.colors.gold.subtle,
-    borderRadius: 12,
+    backgroundColor: Theme.colors.cardElevated,
+    borderRadius: Theme.radius.lg,
     padding: 12,
     alignItems: 'center',
-    ...CorduroyTheme.borders.gold,
+    ...Theme.borders.thin,
     marginBottom: 8,
   },
   achievementsSummaryText: {
-    color: CorduroyTheme.colors.gold.primary,
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: Theme.typography.fontFamily.light,
+    color: Theme.colors.text.primary,
+    fontSize: Theme.typography.size.sm,
+    letterSpacing: Theme.typography.tracking.wide,
   },
   achievementCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: CorduroyTheme.colors.card.primary,
-    borderRadius: 16,
+    backgroundColor: Theme.colors.card,
+    borderRadius: Theme.radius.lg,
     padding: 16,
-    ...CorduroyTheme.borders.subtle,
+    ...Theme.borders.thin,
   },
   achievementLocked: {
     opacity: 0.6,
@@ -818,37 +819,32 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: CorduroyTheme.colors.gold.subtle,
+    backgroundColor: Theme.colors.cardElevated,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 14,
-    ...CorduroyTheme.borders.gold,
+    ...Theme.borders.thin,
   },
   achievementIconLocked: {
-    backgroundColor: CorduroyTheme.colors.navy.light,
-    borderColor: CorduroyTheme.colors.text.muted,
-  },
-  achievementEmoji: {
-    fontSize: 26,
-  },
-  achievementEmojiLocked: {
-    opacity: 0.4,
+    backgroundColor: Theme.colors.card,
+    borderColor: Theme.colors.border,
   },
   achievementInfo: {
     flex: 1,
   },
   achievementName: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: CorduroyTheme.colors.gold.primary,
+    fontFamily: Theme.typography.fontFamily.regular,
+    fontSize: Theme.typography.size.base,
+    color: Theme.colors.text.primary,
     marginBottom: 2,
   },
   achievementNameLocked: {
-    color: CorduroyTheme.colors.text.secondary,
+    color: Theme.colors.text.secondary,
   },
   achievementDesc: {
-    fontSize: 12,
-    color: CorduroyTheme.colors.text.muted,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
   },
   achievementProgress: {
     flexDirection: 'row',
@@ -858,31 +854,75 @@ const styles = StyleSheet.create({
   },
   achievementProgressBar: {
     flex: 1,
-    height: 4,
-    backgroundColor: CorduroyTheme.colors.navy.light,
-    borderRadius: 2,
+    height: 2,
+    backgroundColor: Theme.colors.border,
+    borderRadius: 1,
     overflow: 'hidden',
   },
   achievementProgressFill: {
     height: '100%',
-    backgroundColor: CorduroyTheme.colors.gold.primary,
-    borderRadius: 2,
+    backgroundColor: Theme.colors.accent,
+    borderRadius: 1,
   },
   achievementProgressText: {
-    fontSize: 10,
-    color: CorduroyTheme.colors.text.muted,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
   },
   unlockedBadge: {
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: CorduroyTheme.colors.success,
+    backgroundColor: Theme.colors.success,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  unlockedText: {
-    color: CorduroyTheme.colors.text.cream,
-    fontSize: 14,
-    fontWeight: '800',
+  testShareContainer: {
+    paddingHorizontal: 20,
+    marginTop: 24,
+  },
+  testShareButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Theme.colors.accent,
+    paddingVertical: 16,
+    borderRadius: Theme.radius.md,
+    gap: 10,
+  },
+  testShareText: {
+    fontFamily: Theme.typography.fontFamily.regular,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.inverse,
+    letterSpacing: Theme.typography.tracking.wide,
+  },
+  adminContainer: {
+    paddingHorizontal: 20,
+    marginTop: 16,
+  },
+  adminButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Theme.colors.card,
+    paddingVertical: 16,
+    paddingHorizontal: 20,
+    borderRadius: Theme.radius.lg,
+    borderWidth: 1,
+    borderColor: Theme.colors.error,
+    gap: 14,
+  },
+  adminTextContainer: {
+    flex: 1,
+  },
+  adminText: {
+    fontFamily: Theme.typography.fontFamily.regular,
+    fontSize: Theme.typography.size.base,
+    color: Theme.colors.text.primary,
+  },
+  adminSubtext: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    marginTop: 2,
   },
 });

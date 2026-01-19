@@ -1,4 +1,4 @@
-// Johns App - Corduroy Theme
+// Type3 - Corduroy Theme
 // Premium navy corduroy visual identity
 
 export const CorduroyTheme = {

@@ -12,10 +12,10 @@ import {
   ActivityIndicator,
   ScrollView,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { LinearGradient } from 'expo-linear-gradient';
-import { CorduroyBackground } from '@/components/CorduroyBackground';
-import { CorduroyTheme } from '@/constants/corduroy-theme';
+import { Theme } from '@/constants/theme';
+import { Icon } from '@/components/Icon';
 import { useAuth } from '@/context/AuthContext';
 
 export default function SignupScreen() {
@@ -27,7 +27,6 @@ export default function SignupScreen() {
   const { signUp } = useAuth();
 
   const handleSignup = async () => {
-    // Validate fields
     if (!displayName.trim() || !email.trim() || !password.trim()) {
       Alert.alert('Missing Fields', 'Please fill in all fields');
       return;
@@ -55,79 +54,91 @@ export default function SignupScreen() {
   };
 
   return (
-    <CorduroyBackground>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.container}>
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}>
-          {/* Logo / Title */}
-          <View style={styles.header}>
-            <Text style={styles.logo}>JOHNS</Text>
-            <Text style={styles.tagline}>Join the Challenge</Text>
-          </View>
+    <View style={styles.container}>
+      <SafeAreaView style={styles.safeArea}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.keyboardView}>
+          <ScrollView
+            contentContainerStyle={styles.scrollContent}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            showsVerticalScrollIndicator={false}>
+            {/* Logo / Title */}
+            <View style={styles.header}>
+              <Text style={styles.logo}>TYPE3</Text>
+              <View style={styles.logoUnderline} />
+              <Text style={styles.tagline}>JOIN THE CHALLENGE</Text>
+            </View>
 
-          {/* Signup Form */}
-          <View style={styles.formContainer}>
-            <LinearGradient
-              colors={CorduroyTheme.gradients.cardOverlay}
-              style={styles.form}>
+            {/* Signup Form */}
+            <View style={styles.form}>
               <Text style={styles.formTitle}>Create Account</Text>
 
               <View style={styles.inputGroup}>
-                <Text style={styles.label}>Display Name</Text>
-                <TextInput
-                  style={styles.input}
-                  value={displayName}
-                  onChangeText={setDisplayName}
-                  placeholder="What should we call you?"
-                  placeholderTextColor={CorduroyTheme.colors.text.muted}
-                  autoCapitalize="words"
-                  editable={!loading}
-                />
+                <Text style={styles.label}>DISPLAY NAME</Text>
+                <View style={styles.inputContainer}>
+                  <Icon name="user" size={18} color={Theme.colors.text.muted} strokeWidth={1.5} />
+                  <TextInput
+                    style={styles.input}
+                    value={displayName}
+                    onChangeText={setDisplayName}
+                    placeholder="What should we call you?"
+                    placeholderTextColor={Theme.colors.text.muted}
+                    autoCapitalize="words"
+                    editable={!loading}
+                  />
+                </View>
               </View>
 
               <View style={styles.inputGroup}>
-                <Text style={styles.label}>Email</Text>
-                <TextInput
-                  style={styles.input}
-                  value={email}
-                  onChangeText={setEmail}
-                  placeholder="your@email.com"
-                  placeholderTextColor={CorduroyTheme.colors.text.muted}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  editable={!loading}
-                />
+                <Text style={styles.label}>EMAIL</Text>
+                <View style={styles.inputContainer}>
+                  <Icon name="mail" size={18} color={Theme.colors.text.muted} strokeWidth={1.5} />
+                  <TextInput
+                    style={styles.input}
+                    value={email}
+                    onChangeText={setEmail}
+                    placeholder="your@email.com"
+                    placeholderTextColor={Theme.colors.text.muted}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    editable={!loading}
+                  />
+                </View>
               </View>
 
               <View style={styles.inputGroup}>
-                <Text style={styles.label}>Password</Text>
-                <TextInput
-                  style={styles.input}
-                  value={password}
-                  onChangeText={setPassword}
-                  placeholder="At least 6 characters"
-                  placeholderTextColor={CorduroyTheme.colors.text.muted}
-                  secureTextEntry
-                  editable={!loading}
-                />
+                <Text style={styles.label}>PASSWORD</Text>
+                <View style={styles.inputContainer}>
+                  <Icon name="lock" size={18} color={Theme.colors.text.muted} strokeWidth={1.5} />
+                  <TextInput
+                    style={styles.input}
+                    value={password}
+                    onChangeText={setPassword}
+                    placeholder="At least 6 characters"
+                    placeholderTextColor={Theme.colors.text.muted}
+                    secureTextEntry
+                    editable={!loading}
+                  />
+                </View>
               </View>
 
               <View style={styles.inputGroup}>
-                <Text style={styles.label}>Confirm Password</Text>
-                <TextInput
-                  style={styles.input}
-                  value={confirmPassword}
-                  onChangeText={setConfirmPassword}
-                  placeholder="Enter password again"
-                  placeholderTextColor={CorduroyTheme.colors.text.muted}
-                  secureTextEntry
-                  editable={!loading}
-                />
+                <Text style={styles.label}>CONFIRM PASSWORD</Text>
+                <View style={styles.inputContainer}>
+                  <Icon name="lock" size={18} color={Theme.colors.text.muted} strokeWidth={1.5} />
+                  <TextInput
+                    style={styles.input}
+                    value={confirmPassword}
+                    onChangeText={setConfirmPassword}
+                    placeholder="Enter password again"
+                    placeholderTextColor={Theme.colors.text.muted}
+                    secureTextEntry
+                    editable={!loading}
+                  />
+                </View>
               </View>
 
               <Pressable
@@ -138,15 +149,14 @@ export default function SignupScreen() {
                 ]}
                 onPress={handleSignup}
                 disabled={loading}>
-                <LinearGradient
-                  colors={CorduroyTheme.gradients.goldButton}
-                  style={styles.signupButtonGradient}>
-                  {loading ? (
-                    <ActivityIndicator color={CorduroyTheme.colors.navy.darkest} />
-                  ) : (
+                {loading ? (
+                  <ActivityIndicator color={Theme.colors.text.inverse} />
+                ) : (
+                  <>
                     <Text style={styles.signupButtonText}>CREATE ACCOUNT</Text>
-                  )}
-                </LinearGradient>
+                    <Icon name="arrow-right" size={18} color={Theme.colors.text.inverse} strokeWidth={2} />
+                  </>
+                )}
               </Pressable>
 
               <View style={styles.loginPrompt}>
@@ -155,82 +165,101 @@ export default function SignupScreen() {
                   <Text style={styles.loginLink}>Log In</Text>
                 </Pressable>
               </View>
-            </LinearGradient>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </CorduroyBackground>
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: Theme.colors.background,
+  },
+  safeArea: {
+    flex: 1,
+  },
+  keyboardView: {
+    flex: 1,
   },
   scrollContent: {
     flexGrow: 1,
     justifyContent: 'center',
-    padding: CorduroyTheme.spacing.lg,
+    padding: 24,
   },
   header: {
     alignItems: 'center',
-    marginBottom: CorduroyTheme.spacing.xl,
+    marginBottom: 32,
   },
   logo: {
+    fontFamily: Theme.typography.fontFamily.light,
     fontSize: 48,
-    fontWeight: '800',
-    color: CorduroyTheme.colors.gold.primary,
-    letterSpacing: 8,
+    color: Theme.colors.text.primary,
+    letterSpacing: Theme.typography.tracking.logo,
+  },
+  logoUnderline: {
+    width: 40,
+    height: 1,
+    backgroundColor: Theme.colors.accent,
+    marginVertical: 12,
   },
   tagline: {
-    fontSize: 14,
-    color: CorduroyTheme.colors.text.secondary,
-    letterSpacing: 4,
-    textTransform: 'uppercase',
-    marginTop: CorduroyTheme.spacing.sm,
-  },
-  formContainer: {
-    borderRadius: CorduroyTheme.borderRadius.xl,
-    overflow: 'hidden',
-    ...CorduroyTheme.shadows.elevated,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    letterSpacing: Theme.typography.tracking.widest,
   },
   form: {
-    padding: CorduroyTheme.spacing.lg,
-    ...CorduroyTheme.borders.gold,
-    borderRadius: CorduroyTheme.borderRadius.xl,
+    backgroundColor: Theme.colors.card,
+    borderRadius: Theme.radius.lg,
+    padding: 24,
+    ...Theme.borders.thin,
   },
   formTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: CorduroyTheme.colors.text.cream,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xl,
+    color: Theme.colors.text.primary,
     textAlign: 'center',
-    marginBottom: CorduroyTheme.spacing.lg,
-    letterSpacing: 1,
+    marginBottom: 24,
+    letterSpacing: Theme.typography.tracking.wider,
   },
   inputGroup: {
-    marginBottom: CorduroyTheme.spacing.md,
+    marginBottom: 16,
   },
   label: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: CorduroyTheme.colors.text.secondary,
-    marginBottom: CorduroyTheme.spacing.xs,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    marginBottom: 8,
+    letterSpacing: Theme.typography.tracking.widest,
+  },
+  inputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Theme.colors.cardElevated,
+    borderRadius: Theme.radius.md,
+    paddingHorizontal: 16,
+    gap: 12,
+    ...Theme.borders.thin,
   },
   input: {
-    backgroundColor: CorduroyTheme.colors.navy.light,
-    borderRadius: CorduroyTheme.borderRadius.md,
-    padding: CorduroyTheme.spacing.md,
-    fontSize: 16,
-    color: CorduroyTheme.colors.text.cream,
-    ...CorduroyTheme.borders.subtle,
+    flex: 1,
+    height: 48,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.base,
+    color: Theme.colors.text.primary,
   },
   signupButton: {
-    marginTop: CorduroyTheme.spacing.lg,
-    borderRadius: CorduroyTheme.borderRadius.md,
-    overflow: 'hidden',
-    ...CorduroyTheme.shadows.button,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Theme.colors.accent,
+    marginTop: 24,
+    paddingVertical: 16,
+    borderRadius: Theme.radius.md,
+    gap: 12,
   },
   signupButtonPressed: {
     opacity: 0.9,
@@ -239,30 +268,27 @@ const styles = StyleSheet.create({
   signupButtonDisabled: {
     opacity: 0.7,
   },
-  signupButtonGradient: {
-    paddingVertical: CorduroyTheme.spacing.md,
-    alignItems: 'center',
-  },
   signupButtonText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: CorduroyTheme.colors.navy.darkest,
-    letterSpacing: 2,
+    fontFamily: Theme.typography.fontFamily.regular,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.inverse,
+    letterSpacing: Theme.typography.tracking.widest,
   },
   loginPrompt: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: CorduroyTheme.spacing.lg,
-    gap: CorduroyTheme.spacing.xs,
+    marginTop: 24,
+    gap: 8,
   },
   loginText: {
-    color: CorduroyTheme.colors.text.secondary,
-    fontSize: 14,
+    fontFamily: Theme.typography.fontFamily.light,
+    color: Theme.colors.text.secondary,
+    fontSize: Theme.typography.size.sm,
   },
   loginLink: {
-    color: CorduroyTheme.colors.gold.primary,
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: Theme.typography.fontFamily.regular,
+    color: Theme.colors.text.primary,
+    fontSize: Theme.typography.size.sm,
   },
 });

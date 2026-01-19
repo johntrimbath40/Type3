@@ -18,6 +18,7 @@ import {
   onSnapshot,
   increment,
   runTransaction,
+  writeBatch,
 } from 'firebase/firestore';
 import { db } from '@/config/firebase';
 import {
@@ -28,6 +29,8 @@ import {
   CreateSubmissionInput,
   UpdateUserProfileInput,
 } from '@/types/firebase';
+import { getAutoCompleteChallenges } from '@/constants/challenge-progressions';
+import { getChallengeById } from '@/constants/challenges-2';
 
 // Collection references
 const usersCollection = collection(db, 'users');
@@ -102,6 +105,18 @@ export async function incrementUserStats(
   await updateDoc(userDoc, {
     completedChallenges: increment(1),
     totalXP: increment(xpEarned),
+    lastActiveAt: serverTimestamp(),
+  });
+}
+
+// Update user's push notification token
+export async function updatePushToken(
+  userId: string,
+  pushToken: string | null
+): Promise<void> {
+  const userDoc = doc(usersCollection, userId);
+  await updateDoc(userDoc, {
+    pushToken: pushToken || null,
     lastActiveAt: serverTimestamp(),
   });
 }
@@ -187,15 +202,70 @@ export function subscribeToUserSubmissions(
   });
 }
 
+// Subscribe to user's completed (approved) challenge IDs
+export function subscribeToCompletedChallenges(
+  userId: string,
+  callback: (completedChallengeIds: Set<string>) => void
+): () => void {
+  const q = query(
+    submissionsCollection,
+    where('userId', '==', userId),
+    where('status', '==', 'approved')
+  );
+
+  return onSnapshot(q, (snapshot) => {
+    const completedIds = new Set<string>();
+    snapshot.docs.forEach((doc) => {
+      const data = doc.data() as Submission;
+      completedIds.add(data.challengeId);
+    });
+    callback(completedIds);
+  });
+}
+
 // XP reward for completing a challenge
 const CHALLENGE_XP_REWARD = 100;
 
 // Approve a submission and award XP to the user (atomic transaction)
+// Also auto-completes easier challenges in the same progression
 export async function approveSubmission(
   submissionId: string,
   reviewerId?: string
 ): Promise<void> {
   const submissionRef = doc(submissionsCollection, submissionId);
+
+  // First, get the submission data outside the transaction
+  const submissionSnapshot = await getDoc(submissionRef);
+  if (!submissionSnapshot.exists()) {
+    throw new Error('Submission not found');
+  }
+  const submission = submissionSnapshot.data() as Submission;
+
+  // Get auto-complete challenges for this challenge
+  const autoCompleteChallengeIds = getAutoCompleteChallenges(submission.challengeId);
+
+  // Get existing approved submissions for this user to avoid duplicates
+  let existingApprovedChallengeIds: Set<string> = new Set();
+  if (autoCompleteChallengeIds.length > 0) {
+    const approvedQuery = query(
+      submissionsCollection,
+      where('userId', '==', submission.userId),
+      where('status', '==', 'approved')
+    );
+    const approvedSnapshot = await getDocs(approvedQuery);
+    existingApprovedChallengeIds = new Set(
+      approvedSnapshot.docs.map((doc) => (doc.data() as Submission).challengeId)
+    );
+  }
+
+  // Filter to only challenges not already completed
+  const challengesToAutoComplete = autoCompleteChallengeIds.filter(
+    (id) => !existingApprovedChallengeIds.has(id)
+  );
+
+  // Get the parent challenge name for the auto-complete note
+  const parentChallenge = getChallengeById(submission.challengeId);
+  const parentChallengeName = parentChallenge?.name || submission.challengeName;
 
   await runTransaction(db, async (transaction) => {
     const submissionDoc = await transaction.get(submissionRef);
@@ -204,12 +274,12 @@ export async function approveSubmission(
       throw new Error('Submission not found');
     }
 
-    const submission = submissionDoc.data() as Submission;
+    const currentSubmission = submissionDoc.data() as Submission;
 
     // Only award XP if not already awarded
-    if (submission.xpAwarded) {
+    if (currentSubmission.xpAwarded) {
       // Already processed, just update status if needed
-      if (submission.status !== 'approved') {
+      if (currentSubmission.status !== 'approved') {
         transaction.update(submissionRef, {
           status: 'approved',
           reviewedAt: serverTimestamp(),
@@ -227,13 +297,38 @@ export async function approveSubmission(
       xpAwarded: true,
     });
 
-    // Increment user stats
-    const userRef = doc(usersCollection, submission.userId);
+    // Calculate total challenges completed (1 for main + auto-completed)
+    const totalNewChallenges = 1 + challengesToAutoComplete.length;
+    const totalXP = CHALLENGE_XP_REWARD * totalNewChallenges;
+
+    // Increment user stats (includes auto-completed challenges)
+    const userRef = doc(usersCollection, currentSubmission.userId);
     transaction.update(userRef, {
-      completedChallenges: increment(1),
-      totalXP: increment(CHALLENGE_XP_REWARD),
+      completedChallenges: increment(totalNewChallenges),
+      totalXP: increment(totalXP),
       lastActiveAt: serverTimestamp(),
     });
+
+    // Create auto-completed submissions for easier challenges
+    for (const challengeId of challengesToAutoComplete) {
+      const challenge = getChallengeById(challengeId);
+      if (!challenge) continue;
+
+      const autoSubmissionRef = doc(submissionsCollection);
+      transaction.set(autoSubmissionRef, {
+        userId: currentSubmission.userId,
+        challengeId: challengeId,
+        challengeName: challenge.name,
+        videoUrl: null, // No video required for auto-completed
+        notes: `Auto-completed via ${parentChallengeName}`,
+        status: 'approved',
+        createdAt: serverTimestamp(),
+        reviewedAt: serverTimestamp(),
+        reviewedBy: 'system',
+        xpAwarded: true,
+        autoCompleted: true, // Flag to identify auto-completed submissions
+      });
+    }
   });
 }
 
@@ -251,22 +346,15 @@ export function subscribeToSubmissionApprovals(
 
   return onSnapshot(q, async (snapshot) => {
     for (const change of snapshot.docChanges()) {
-      if (change.type === 'added' || change.type === 'modified') {
+      // Trigger callback when a new approved submission is detected
+      if (change.type === 'added') {
         const submission = {
           id: change.doc.id,
           ...change.doc.data(),
         } as Submission;
 
-        // If approved but XP not yet awarded, process it
-        if (submission.status === 'approved' && !submission.xpAwarded) {
-          try {
-            await awardXPForApprovedSubmission(submission.id, submission.userId);
-            if (onApprovalProcessed) {
-              onApprovalProcessed(submission);
-            }
-          } catch (error) {
-            console.error('Failed to award XP for submission:', submission.id, error);
-          }
+        if (onApprovalProcessed) {
+          onApprovalProcessed(submission);
         }
       }
     }
@@ -307,6 +395,165 @@ async function awardXPForApprovedSubmission(
       lastActiveAt: serverTimestamp(),
     });
   });
+}
+
+// =====================
+// ADMIN FUNCTIONS
+// =====================
+
+// Admin email for access control
+export const ADMIN_EMAIL = 'johntrimbath40@gmail.com';
+
+// Get all pending submissions (for admin review)
+export async function getAllPendingSubmissions(): Promise<Submission[]> {
+  const q = query(
+    submissionsCollection,
+    where('status', '==', 'pending'),
+    orderBy('createdAt', 'asc')
+  );
+
+  const snapshot = await getDocs(q);
+
+  return snapshot.docs.map((doc) => ({
+    id: doc.id,
+    ...doc.data(),
+  })) as Submission[];
+}
+
+// Subscribe to all pending submissions (real-time updates for admin)
+export function subscribeToAllPendingSubmissions(
+  callback: (submissions: Submission[]) => void,
+  onError?: (error: Error) => void
+): () => void {
+  // Simple query without orderBy to avoid requiring a composite index
+  const q = query(
+    submissionsCollection,
+    where('status', '==', 'pending')
+  );
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const submissions = snapshot.docs.map((doc) => ({
+        id: doc.id,
+        ...doc.data(),
+      })) as Submission[];
+      // Sort client-side by createdAt ascending (oldest first)
+      submissions.sort((a, b) => {
+        const aTime = a.createdAt?.toDate?.() || new Date(0);
+        const bTime = b.createdAt?.toDate?.() || new Date(0);
+        return aTime.getTime() - bTime.getTime();
+      });
+      callback(submissions);
+    },
+    (error) => {
+      console.error('Error subscribing to pending submissions:', error);
+      if (onError) {
+        onError(error);
+      } else {
+        // Call callback with empty array so UI doesn't stay stuck on loading
+        callback([]);
+      }
+    }
+  );
+}
+
+// Reject a submission
+export async function rejectSubmission(
+  submissionId: string,
+  reviewerId: string,
+  rejectionReason?: string
+): Promise<void> {
+  const submissionRef = doc(submissionsCollection, submissionId);
+
+  await updateDoc(submissionRef, {
+    status: 'rejected',
+    reviewedAt: serverTimestamp(),
+    reviewedBy: reviewerId,
+    rejectionReason: rejectionReason || 'Submission did not meet requirements',
+  });
+}
+
+// Get user display name by ID (for admin view)
+export async function getUserDisplayName(userId: string): Promise<string> {
+  const profile = await getUserProfile(userId);
+  return profile?.displayName || 'Unknown User';
+}
+
+// Sync missing progressions for a user
+// Checks all approved submissions and creates any missing auto-completed challenges
+export async function syncUserProgressions(userId: string): Promise<number> {
+  // Get all approved submissions for this user
+  const approvedQuery = query(
+    submissionsCollection,
+    where('userId', '==', userId),
+    where('status', '==', 'approved')
+  );
+  const approvedSnapshot = await getDocs(approvedQuery);
+
+  // Build set of already completed challenge IDs
+  const completedChallengeIds = new Set<string>();
+  approvedSnapshot.docs.forEach((doc) => {
+    const data = doc.data() as Submission;
+    completedChallengeIds.add(data.challengeId);
+  });
+
+  // Find all challenges that should be auto-completed based on progressions
+  const missingChallenges: { challengeId: string; parentChallengeName: string }[] = [];
+
+  approvedSnapshot.docs.forEach((doc) => {
+    const data = doc.data() as Submission;
+    const progressions = getAutoCompleteChallenges(data.challengeId);
+
+    for (const progressionId of progressions) {
+      if (!completedChallengeIds.has(progressionId)) {
+        const parentChallenge = getChallengeById(data.challengeId);
+        missingChallenges.push({
+          challengeId: progressionId,
+          parentChallengeName: parentChallenge?.name || data.challengeName,
+        });
+        // Add to set to avoid duplicates within this sync
+        completedChallengeIds.add(progressionId);
+      }
+    }
+  });
+
+  if (missingChallenges.length === 0) {
+    return 0;
+  }
+
+  // Create missing auto-completed submissions
+  const batch = writeBatch(db);
+
+  for (const missing of missingChallenges) {
+    const challenge = getChallengeById(missing.challengeId);
+    if (!challenge) continue;
+
+    const autoSubmissionRef = doc(submissionsCollection);
+    batch.set(autoSubmissionRef, {
+      userId: userId,
+      challengeId: missing.challengeId,
+      challengeName: challenge.name,
+      videoUrl: null,
+      notes: `Auto-completed via ${missing.parentChallengeName}`,
+      status: 'approved',
+      createdAt: serverTimestamp(),
+      reviewedAt: serverTimestamp(),
+      reviewedBy: 'system',
+      xpAwarded: true,
+      autoCompleted: true,
+    });
+  }
+
+  // Update user's completedChallenges count
+  const userRef = doc(usersCollection, userId);
+  batch.update(userRef, {
+    completedChallenges: increment(missingChallenges.length),
+  });
+
+  await batch.commit();
+
+  return missingChallenges.length;
 }
 
 // =====================

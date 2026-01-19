@@ -7,10 +7,16 @@ import {
   View,
   Dimensions,
   ActivityIndicator,
+  Alert,
+  Linking,
+  Platform,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import ViewShot from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
+import * as Clipboard from 'expo-clipboard';
+import * as FileSystem from 'expo-file-system';
+import * as MediaLibrary from 'expo-media-library';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const BADGE_WIDTH = SCREEN_WIDTH - 48;
@@ -25,6 +31,7 @@ interface CompletedChallenge {
   metric: string;
   completedValue: string;
   completedAt: Date;
+  videoUrl?: string;
 }
 
 interface ShareModalProps {
@@ -32,6 +39,10 @@ interface ShareModalProps {
   onClose: () => void;
   challenge: CompletedChallenge | null;
 }
+
+const getBrandedMessage = (challengeName: string) => {
+  return `I just completed ${challengeName} on Type3! 🔥💪 #Type3 #FitnessChallenge #ChallengeAccepted`;
+};
 
 const difficultyGradients: Record<Difficulty, [string, string, string]> = {
   Beginner: ['#22c55e', '#16a34a', '#15803d'],
@@ -109,8 +120,8 @@ function AchievementBadge({ challenge }: { challenge: CompletedChallenge }) {
           <View style={styles.divider} />
           <View style={styles.appBranding}>
             <Text style={styles.completedOn}>Completed on</Text>
-            <Text style={styles.appName}>JOHNS APP</Text>
-            <Text style={styles.tagline}>100 Challenges • Prove Your Strength</Text>
+            <Text style={styles.appName}>TYPE3</Text>
+            <Text style={styles.tagline}>100 Challenges • Climb The Leaderboard</Text>
           </View>
           <View style={styles.ctaContainer}>
             <Text style={styles.ctaText}>Download now & start your journey</Text>
@@ -124,26 +135,196 @@ function AchievementBadge({ challenge }: { challenge: CompletedChallenge }) {
 export default function ShareModal({ visible, onClose, challenge }: ShareModalProps) {
   const viewShotRef = useRef<ViewShot>(null);
   const [isSharing, setIsSharing] = useState(false);
+  const [sharingPlatform, setSharingPlatform] = useState<string | null>(null);
 
-  const handleShare = async (platform: string) => {
-    if (!viewShotRef.current?.capture) return;
-
-    setIsSharing(true);
+  const captureImage = async (): Promise<string | null> => {
+    if (!viewShotRef.current?.capture) return null;
     try {
       const uri = await viewShotRef.current.capture();
+      return uri;
+    } catch (error) {
+      console.error('Error capturing image:', error);
+      return null;
+    }
+  };
+
+  const saveToMediaLibrary = async (uri: string): Promise<string | null> => {
+    try {
+      const { status } = await MediaLibrary.requestPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission Required', 'Please allow access to save images to your photo library.');
+        return null;
+      }
+
+      const asset = await MediaLibrary.createAssetAsync(uri);
+      return asset.uri;
+    } catch (error) {
+      console.error('Error saving to library:', error);
+      return null;
+    }
+  };
+
+  const copyMessageToClipboard = async () => {
+    if (!challenge) return;
+    const message = getBrandedMessage(challenge.name);
+    await Clipboard.setStringAsync(message);
+  };
+
+  const handleInstagramStories = async () => {
+    if (!challenge) return;
+    setSharingPlatform('instagram');
+    setIsSharing(true);
+
+    try {
+      const imageUri = await captureImage();
+      if (!imageUri) {
+        Alert.alert('Error', 'Failed to create share image');
+        return;
+      }
+
+      // Save image to camera roll first (required for Instagram)
+      const savedUri = await saveToMediaLibrary(imageUri);
+      if (!savedUri) {
+        return;
+      }
+
+      // Copy message to clipboard
+      await copyMessageToClipboard();
+
+      // Try to open Instagram Stories
+      const instagramUrl = 'instagram-stories://share';
+      const canOpen = await Linking.canOpenURL(instagramUrl);
+
+      if (canOpen) {
+        // On iOS, we can pass the image via the URL scheme
+        if (Platform.OS === 'ios') {
+          await Linking.openURL(instagramUrl);
+        } else {
+          await Linking.openURL(instagramUrl);
+        }
+        Alert.alert(
+          'Image Saved!',
+          'Your achievement badge has been saved to your photos. The caption has been copied to your clipboard - paste it in your story!',
+          [{ text: 'OK' }]
+        );
+      } else {
+        // Instagram not installed, offer to open App Store
+        Alert.alert(
+          'Instagram Not Found',
+          'Your achievement badge has been saved to your photos. Install Instagram to share it to your Stories!',
+          [
+            { text: 'OK' },
+            {
+              text: 'Get Instagram',
+              onPress: () => {
+                const storeUrl = Platform.OS === 'ios'
+                  ? 'https://apps.apple.com/app/instagram/id389801252'
+                  : 'https://play.google.com/store/apps/details?id=com.instagram.android';
+                Linking.openURL(storeUrl);
+              },
+            },
+          ]
+        );
+      }
+    } catch (error) {
+      console.error('Instagram share error:', error);
+      Alert.alert('Error', 'Failed to share to Instagram Stories');
+    } finally {
+      setIsSharing(false);
+      setSharingPlatform(null);
+    }
+  };
+
+  const handleTikTok = async () => {
+    if (!challenge) return;
+    setSharingPlatform('tiktok');
+    setIsSharing(true);
+
+    try {
+      const imageUri = await captureImage();
+      if (!imageUri) {
+        Alert.alert('Error', 'Failed to create share image');
+        return;
+      }
+
+      // Save image to camera roll
+      const savedUri = await saveToMediaLibrary(imageUri);
+      if (!savedUri) {
+        return;
+      }
+
+      // Copy message to clipboard
+      await copyMessageToClipboard();
+
+      // Try to open TikTok
+      const tiktokUrl = 'tiktok://';
+      const canOpen = await Linking.canOpenURL(tiktokUrl);
+
+      if (canOpen) {
+        await Linking.openURL(tiktokUrl);
+        Alert.alert(
+          'Image Saved!',
+          'Your achievement badge has been saved to your photos. The caption has been copied to your clipboard - paste it when posting!',
+          [{ text: 'OK' }]
+        );
+      } else {
+        Alert.alert(
+          'TikTok Not Found',
+          'Your achievement badge has been saved to your photos. Install TikTok to share your achievement!',
+          [
+            { text: 'OK' },
+            {
+              text: 'Get TikTok',
+              onPress: () => {
+                const storeUrl = Platform.OS === 'ios'
+                  ? 'https://apps.apple.com/app/tiktok/id835599320'
+                  : 'https://play.google.com/store/apps/details?id=com.zhiliaoapp.musically';
+                Linking.openURL(storeUrl);
+              },
+            },
+          ]
+        );
+      }
+    } catch (error) {
+      console.error('TikTok share error:', error);
+      Alert.alert('Error', 'Failed to share to TikTok');
+    } finally {
+      setIsSharing(false);
+      setSharingPlatform(null);
+    }
+  };
+
+  const handleGeneralShare = async () => {
+    if (!challenge) return;
+    setSharingPlatform('general');
+    setIsSharing(true);
+
+    try {
+      const imageUri = await captureImage();
+      if (!imageUri) {
+        Alert.alert('Error', 'Failed to create share image');
+        return;
+      }
 
       const isAvailable = await Sharing.isAvailableAsync();
       if (isAvailable) {
-        await Sharing.shareAsync(uri, {
+        // Copy message to clipboard before sharing
+        await copyMessageToClipboard();
+
+        await Sharing.shareAsync(imageUri, {
           mimeType: 'image/png',
-          dialogTitle: `Share your ${challenge?.name} achievement!`,
+          dialogTitle: getBrandedMessage(challenge.name),
           UTI: 'public.png',
         });
+      } else {
+        Alert.alert('Error', 'Sharing is not available on this device');
       }
     } catch (error) {
-      console.error('Error sharing:', error);
+      console.error('General share error:', error);
+      Alert.alert('Error', 'Failed to share');
     } finally {
       setIsSharing(false);
+      setSharingPlatform(null);
     }
   };
 
@@ -187,23 +368,18 @@ export default function ShareModal({ visible, onClose, challenge }: ShareModalPr
                   styles.shareButton,
                   styles.instagramButton,
                   pressed && styles.shareButtonPressed,
+                  isSharing && sharingPlatform === 'instagram' && styles.shareButtonLoading,
                 ]}
-                onPress={() => handleShare('instagram')}
+                onPress={handleInstagramStories}
                 disabled={isSharing}>
-                <Text style={styles.shareButtonIcon}>📸</Text>
-                <Text style={styles.shareButtonText}>Instagram</Text>
-              </Pressable>
-
-              <Pressable
-                style={({ pressed }) => [
-                  styles.shareButton,
-                  styles.twitterButton,
-                  pressed && styles.shareButtonPressed,
-                ]}
-                onPress={() => handleShare('twitter')}
-                disabled={isSharing}>
-                <Text style={styles.shareButtonIcon}>𝕏</Text>
-                <Text style={styles.shareButtonText}>Twitter</Text>
+                {isSharing && sharingPlatform === 'instagram' ? (
+                  <ActivityIndicator color="#fff" size="small" />
+                ) : (
+                  <>
+                    <Text style={styles.shareButtonIcon}>📸</Text>
+                    <Text style={styles.shareButtonText}>Stories</Text>
+                  </>
+                )}
               </Pressable>
 
               <Pressable
@@ -211,11 +387,18 @@ export default function ShareModal({ visible, onClose, challenge }: ShareModalPr
                   styles.shareButton,
                   styles.tiktokButton,
                   pressed && styles.shareButtonPressed,
+                  isSharing && sharingPlatform === 'tiktok' && styles.shareButtonLoading,
                 ]}
-                onPress={() => handleShare('tiktok')}
+                onPress={handleTikTok}
                 disabled={isSharing}>
-                <Text style={styles.shareButtonIcon}>🎵</Text>
-                <Text style={styles.shareButtonText}>TikTok</Text>
+                {isSharing && sharingPlatform === 'tiktok' ? (
+                  <ActivityIndicator color="#fff" size="small" />
+                ) : (
+                  <>
+                    <Text style={styles.shareButtonIcon}>🎵</Text>
+                    <Text style={styles.shareButtonText}>TikTok</Text>
+                  </>
+                )}
               </Pressable>
             </View>
 
@@ -225,17 +408,22 @@ export default function ShareModal({ visible, onClose, challenge }: ShareModalPr
                 styles.generalShareButton,
                 pressed && styles.shareButtonPressed,
               ]}
-              onPress={() => handleShare('general')}
+              onPress={handleGeneralShare}
               disabled={isSharing}>
-              {isSharing ? (
+              {isSharing && sharingPlatform === 'general' ? (
                 <ActivityIndicator color="#fff" />
               ) : (
                 <>
                   <Text style={styles.generalShareIcon}>↗</Text>
-                  <Text style={styles.generalShareText}>Share to Other Apps</Text>
+                  <Text style={styles.generalShareText}>More Options</Text>
                 </>
               )}
             </Pressable>
+
+            {/* Caption hint */}
+            <Text style={styles.captionHint}>
+              Caption will be copied to clipboard automatically
+            </Text>
           </LinearGradient>
         </View>
       </View>
@@ -304,22 +492,22 @@ const styles = StyleSheet.create({
   },
   shareButton: {
     flex: 1,
-    paddingVertical: 14,
+    paddingVertical: 16,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
+    minHeight: 70,
   },
   shareButtonPressed: {
     opacity: 0.8,
     transform: [{ scale: 0.98 }],
   },
+  shareButtonLoading: {
+    opacity: 0.7,
+  },
   instagramButton: {
     backgroundColor: '#E4405F',
-  },
-  twitterButton: {
-    backgroundColor: '#000000',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.2)',
+    borderWidth: 0,
   },
   tiktokButton: {
     backgroundColor: '#000000',
@@ -327,13 +515,13 @@ const styles = StyleSheet.create({
     borderColor: '#69C9D0',
   },
   shareButtonIcon: {
-    fontSize: 20,
-    marginBottom: 4,
+    fontSize: 24,
+    marginBottom: 6,
   },
   shareButtonText: {
     color: '#fff',
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 13,
+    fontWeight: '700',
   },
   generalShareButton: {
     flexDirection: 'row',
@@ -519,5 +707,11 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#FF6666',
     letterSpacing: 0.5,
+  },
+  captionHint: {
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.4)',
+    textAlign: 'center',
+    marginTop: 12,
   },
 });

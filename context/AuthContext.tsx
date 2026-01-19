@@ -1,7 +1,7 @@
 // Authentication Context Provider
 // Manages user authentication state throughout the app
 
-import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useEffect, useState, ReactNode, useRef } from 'react';
 import {
   User,
   onAuthStateChanged,
@@ -11,8 +11,13 @@ import {
   updateProfile,
 } from 'firebase/auth';
 import { auth } from '@/config/firebase';
-import { createUserProfile, getUserProfile, subscribeToSubmissionApprovals } from '@/services/firestore';
-import { UserProfile } from '@/types/firebase';
+import { createUserProfile, getUserProfile, subscribeToSubmissionApprovals, updatePushToken } from '@/services/firestore';
+import { UserProfile, Submission } from '@/types/firebase';
+import {
+  initializePushNotifications,
+  setupNotificationResponseListener,
+  sendApprovalNotification,
+} from '@/services/notifications';
 
 interface AuthContextType {
   user: User | null;
@@ -35,6 +40,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // Track which submissions we've already notified about to prevent duplicates
+  const notifiedSubmissions = useRef<Set<string>>(new Set());
+
+  // Set up notification response listener on mount (handles taps)
+  useEffect(() => {
+    const unsubscribe = setupNotificationResponseListener();
+    return unsubscribe;
+  }, []);
+
   // Listen to auth state changes
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
@@ -51,6 +65,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
         }
       } else {
         setUserProfile(null);
+        // Clear notified submissions when user logs out
+        notifiedSubmissions.current.clear();
       }
 
       setLoading(false);
@@ -59,15 +75,40 @@ export function AuthProvider({ children }: AuthProviderProps) {
     return unsubscribe;
   }, []);
 
+  // Initialize push notifications when user is authenticated
+  useEffect(() => {
+    if (!user) return;
+
+    const setupPushNotifications = async () => {
+      try {
+        const token = await initializePushNotifications();
+        if (token) {
+          // Save token to user's Firestore profile
+          await updatePushToken(user.uid, token);
+        }
+      } catch {
+        // Silently fail - push notifications will be set up properly before launch
+      }
+    };
+
+    setupPushNotifications();
+  }, [user]);
+
   // Listen for submission approvals and update user profile when XP is awarded
   useEffect(() => {
     if (!user) return;
 
-    const unsubscribe = subscribeToSubmissionApprovals(user.uid, async () => {
+    const unsubscribe = subscribeToSubmissionApprovals(user.uid, async (submission: Submission) => {
       // Refresh user profile when a submission is approved and XP is awarded
       try {
         const profile = await getUserProfile(user.uid);
         setUserProfile(profile);
+
+        // Send local notification if we haven't already notified about this submission
+        if (!notifiedSubmissions.current.has(submission.id)) {
+          notifiedSubmissions.current.add(submission.id);
+          await sendApprovalNotification(submission);
+        }
       } catch (error) {
         console.error('Error refreshing profile after approval:', error);
       }

@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "JohnsApp",
-    "slug": "JohnsApp",
+    "name": "Type3",
+    "slug": "Type3",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "johnsapp",
+    "scheme": "type3",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
@@ -37,6 +37,13 @@
           "dark": {
             "backgroundColor": "#000000"
           }
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/icon.png",
+          "color": "#D4AF37"
         }
       ]
     ],

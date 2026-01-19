@@ -11,10 +11,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
-import { CorduroyBackground, CorduroyCard } from '@/components/CorduroyBackground';
-import { CorduroyTheme } from '@/constants/corduroy-theme';
+import { Theme } from '@/constants/theme';
+import { Icon, IconName } from '@/components/Icon';
 import { useAuth } from '@/context/AuthContext';
 import { subscribeToLeaderboard } from '@/services/firestore';
 import { LeaderboardEntry } from '@/types/firebase';
@@ -35,58 +34,34 @@ interface LeaderboardUser {
   isCurrentUser?: boolean;
 }
 
-const mockUsers: LeaderboardUser[] = [
-  { id: '1', username: 'IronMike', avatar: '🦁', totalCompleted: 87, strengthCompleted: 45, cardioCompleted: 22, bodyweightCompleted: 20, streak: 45 },
-  { id: '2', username: 'BeastMode', avatar: '🐺', totalCompleted: 82, strengthCompleted: 38, cardioCompleted: 28, bodyweightCompleted: 16, streak: 32 },
-  { id: '3', username: 'FitQueen', avatar: '👑', totalCompleted: 79, strengthCompleted: 30, cardioCompleted: 35, bodyweightCompleted: 14, streak: 28 },
-  { id: '4', username: 'GymRat', avatar: '🐀', totalCompleted: 71, strengthCompleted: 42, cardioCompleted: 12, bodyweightCompleted: 17, streak: 21 },
-  { id: '5', username: 'CardioKing', avatar: '🏃', totalCompleted: 68, strengthCompleted: 15, cardioCompleted: 45, bodyweightCompleted: 8, streak: 55 },
-  { id: '6', username: 'JohnT', avatar: '💪', totalCompleted: 64, strengthCompleted: 28, cardioCompleted: 20, bodyweightCompleted: 16, streak: 12, isCurrentUser: true },
-  { id: '7', username: 'SwolePatrol', avatar: '🦍', totalCompleted: 58, strengthCompleted: 35, cardioCompleted: 10, bodyweightCompleted: 13, streak: 8 },
-  { id: '8', username: 'RunnerHigh', avatar: '⚡', totalCompleted: 55, strengthCompleted: 12, cardioCompleted: 38, bodyweightCompleted: 5, streak: 42 },
-  { id: '9', username: 'LiftHeavy', avatar: '🏋️', totalCompleted: 52, strengthCompleted: 40, cardioCompleted: 5, bodyweightCompleted: 7, streak: 15 },
-  { id: '10', username: 'Warrior', avatar: '⚔️', totalCompleted: 48, strengthCompleted: 25, cardioCompleted: 15, bodyweightCompleted: 8, streak: 10 },
-  { id: '11', username: 'NoPainNoGain', avatar: '🔥', totalCompleted: 45, strengthCompleted: 22, cardioCompleted: 13, bodyweightCompleted: 10, streak: 7 },
-  { id: '12', username: 'Gains4Days', avatar: '💎', totalCompleted: 42, strengthCompleted: 30, cardioCompleted: 6, bodyweightCompleted: 6, streak: 5 },
-];
-
-const filters: { key: FilterType; label: string; icon: string }[] = [
-  { key: 'all', label: 'All', icon: '🏆' },
-  { key: 'strength', label: 'Strength', icon: '🏋️' },
-  { key: 'cardio', label: 'Cardio', icon: '🏃' },
-  { key: 'bodyweight', label: 'Bodyweight', icon: '💪' },
+const filters: { key: FilterType; label: string; icon: IconName }[] = [
+  { key: 'all', label: 'All', icon: 'trophy' },
+  { key: 'strength', label: 'Strength', icon: 'dumbbell' },
+  { key: 'cardio', label: 'Cardio', icon: 'footprints' },
+  { key: 'bodyweight', label: 'Bodyweight', icon: 'activity' },
 ];
 
 function PodiumUser({ user, rank, delay }: { user: LeaderboardUser; rank: 1 | 2 | 3; delay: number }) {
   const heights = { 1: 120, 2: 90, 3: 70 };
   const avatarSizes = { 1: 70, 2: 56, 3: 48 };
-  const colors: Record<1 | 2 | 3, { primary: string; secondary: string }> = {
-    1: { primary: CorduroyTheme.colors.gold.primary, secondary: CorduroyTheme.colors.gold.dark },
-    2: { primary: '#C0C0C0', secondary: '#A0A0A0' },
-    3: { primary: '#CD7F32', secondary: '#8B4513' },
-  };
 
   return (
     <Animated.View
       entering={FadeInUp.delay(delay).duration(500).springify()}
       style={[styles.podiumItem, rank === 1 && styles.podiumFirst]}>
       <View style={[styles.avatarContainer, { width: avatarSizes[rank], height: avatarSizes[rank] }]}>
-        <LinearGradient
-          colors={[colors[rank].primary, colors[rank].secondary]}
-          style={styles.avatarGradient}>
-          <Text style={[styles.avatarText, { fontSize: avatarSizes[rank] * 0.5 }]}>{user.avatar}</Text>
-        </LinearGradient>
-        <View style={[styles.rankBadge, { backgroundColor: colors[rank].primary }]}>
+        <View style={[styles.avatarCircle, rank === 1 && styles.avatarCircleFirst]}>
+          <Icon name="user" size={avatarSizes[rank] * 0.4} color={Theme.colors.text.primary} strokeWidth={1.5} />
+        </View>
+        <View style={[styles.rankBadge, rank === 1 && styles.rankBadgeFirst]}>
           <Text style={styles.rankBadgeText}>{rank}</Text>
         </View>
       </View>
       <Text style={styles.podiumUsername} numberOfLines={1}>{user.username}</Text>
-      <Text style={styles.podiumScore}>{user.totalCompleted}</Text>
-      <LinearGradient
-        colors={[colors[rank].primary, colors[rank].secondary]}
-        style={[styles.podiumBar, { height: heights[rank] }]}>
+      <Text style={[styles.podiumScore, rank === 1 && styles.podiumScoreFirst]}>{user.totalCompleted}</Text>
+      <View style={[styles.podiumBar, { height: heights[rank] }, rank === 1 && styles.podiumBarFirst]}>
         <Text style={styles.podiumBarText}>#{rank}</Text>
-      </LinearGradient>
+      </View>
     </Animated.View>
   );
 }
@@ -108,20 +83,23 @@ function LeaderboardRow({ user, rank, index }: { user: LeaderboardUser; rank: nu
             </Text>
           </View>
           <View style={styles.rowAvatar}>
-            <Text style={styles.rowAvatarText}>{user.avatar}</Text>
+            <Icon name="user" size={20} color={Theme.colors.text.secondary} strokeWidth={1.5} />
           </View>
           <View style={styles.rowInfo}>
             <Text style={[styles.rowUsername, user.isCurrentUser && styles.currentUserUsername]}>
               {user.username} {user.isCurrentUser && '(You)'}
             </Text>
-            <Text style={styles.rowStreak}>🔥 {user.streak} day streak</Text>
+            <View style={styles.streakContainer}>
+              <Icon name="flame" size={12} color={Theme.colors.text.muted} strokeWidth={1.5} />
+              <Text style={styles.rowStreak}>{user.streak} day streak</Text>
+            </View>
           </View>
         </View>
         <View style={styles.rowRight}>
           <Text style={[styles.rowScore, user.isCurrentUser && styles.currentUserScore]}>
             {user.totalCompleted}
           </Text>
-          <Text style={styles.rowScoreLabel}>completed</Text>
+          <Text style={styles.rowScoreLabel}>COMPLETED</Text>
         </View>
       </Pressable>
     </Animated.View>
@@ -135,7 +113,6 @@ export default function LeaderboardScreen() {
   const [loading, setLoading] = useState(true);
   const { user } = useAuth();
 
-  // Subscribe to real-time leaderboard updates
   useEffect(() => {
     const unsubscribe = subscribeToLeaderboard((data) => {
       setLeaderboardData(data);
@@ -145,14 +122,13 @@ export default function LeaderboardScreen() {
     return () => unsubscribe();
   }, []);
 
-  // Convert Firebase data to local format with isCurrentUser flag
   const users: LeaderboardUser[] = useMemo(() => {
     return leaderboardData.map((entry) => ({
       id: entry.id,
       username: entry.displayName,
       avatar: entry.avatar,
       totalCompleted: entry.completedChallenges,
-      strengthCompleted: 0, // Would need to track separately
+      strengthCompleted: 0,
       cardioCompleted: 0,
       bodyweightCompleted: 0,
       streak: entry.streak,
@@ -169,7 +145,6 @@ export default function LeaderboardScreen() {
       );
     }
 
-    // Already sorted by totalXP from Firestore, but re-sort based on filter
     filtered.sort((a, b) => {
       switch (activeFilter) {
         case 'strength':
@@ -193,27 +168,24 @@ export default function LeaderboardScreen() {
 
   if (loading) {
     return (
-      <CorduroyBackground>
+      <View style={styles.container}>
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={CorduroyTheme.colors.gold.primary} />
+          <ActivityIndicator size="large" color={Theme.colors.accent} />
           <Text style={styles.loadingText}>Loading leaderboard...</Text>
         </View>
-      </CorduroyBackground>
+      </View>
     );
   }
 
-  // Show empty state if no users
   if (users.length === 0) {
     return (
-      <CorduroyBackground>
+      <View style={styles.container}>
         <SafeAreaView style={styles.safeArea} edges={['top']}>
           <Animated.View entering={FadeInDown.duration(400)} style={styles.header}>
             <Pressable
               onPress={() => router.back()}
               style={({ pressed }) => [styles.backButton, pressed && styles.backButtonPressed]}>
-              <View style={styles.backButtonInner}>
-                <Text style={styles.backText}>←</Text>
-              </View>
+              <Icon name="arrow-left" size={20} color={Theme.colors.text.primary} strokeWidth={1.5} />
             </Pressable>
             <View style={styles.headerCenter}>
               <Text style={styles.headerTitle}>LEADERBOARD</Text>
@@ -222,26 +194,24 @@ export default function LeaderboardScreen() {
             <View style={{ width: 48 }} />
           </Animated.View>
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyIcon}>🏆</Text>
+            <Icon name="trophy" size={64} color={Theme.colors.text.muted} strokeWidth={1} />
             <Text style={styles.emptyTitle}>No Rankings Yet</Text>
             <Text style={styles.emptyText}>Complete challenges to appear on the leaderboard!</Text>
           </View>
         </SafeAreaView>
-      </CorduroyBackground>
+      </View>
     );
   }
 
   return (
-    <CorduroyBackground>
+    <View style={styles.container}>
       <SafeAreaView style={styles.safeArea} edges={['top']}>
         {/* Header */}
         <Animated.View entering={FadeInDown.duration(400)} style={styles.header}>
           <Pressable
             onPress={() => router.back()}
             style={({ pressed }) => [styles.backButton, pressed && styles.backButtonPressed]}>
-            <View style={styles.backButtonInner}>
-              <Text style={styles.backText}>←</Text>
-            </View>
+            <Icon name="arrow-left" size={20} color={Theme.colors.text.primary} strokeWidth={1.5} />
           </Pressable>
           <View style={styles.headerCenter}>
             <Text style={styles.headerTitle}>LEADERBOARD</Text>
@@ -250,21 +220,19 @@ export default function LeaderboardScreen() {
           </View>
           <Pressable
             onPress={() => router.push('/profile')}
-            style={({ pressed }) => [styles.profileButton, pressed && styles.backButtonPressed]}>
-            <View style={[styles.backButtonInner, styles.profileButtonInner]}>
-              <Text style={styles.profileButtonText}>👤</Text>
-            </View>
+            style={({ pressed }) => [styles.backButton, pressed && styles.backButtonPressed]}>
+            <Icon name="user" size={20} color={Theme.colors.accent} strokeWidth={1.5} />
           </Pressable>
         </Animated.View>
 
         {/* Search */}
         <Animated.View entering={FadeInDown.delay(100).duration(400)} style={styles.searchContainer}>
           <View style={styles.searchBox}>
-            <Text style={styles.searchIcon}>🔍</Text>
+            <Icon name="search" size={16} color={Theme.colors.text.muted} strokeWidth={1.5} />
             <TextInput
               style={styles.searchInput}
               placeholder="Search users..."
-              placeholderTextColor={CorduroyTheme.colors.text.muted}
+              placeholderTextColor={Theme.colors.text.muted}
               value={searchQuery}
               onChangeText={setSearchQuery}
             />
@@ -280,7 +248,12 @@ export default function LeaderboardScreen() {
                 onPress={() => setActiveFilter(filter.key)}
                 style={({ pressed }) => [pressed && { opacity: 0.8 }]}>
                 <View style={[styles.filterPill, activeFilter === filter.key && styles.filterPillActive]}>
-                  <Text style={styles.filterIcon}>{filter.icon}</Text>
+                  <Icon
+                    name={filter.icon}
+                    size={14}
+                    color={activeFilter === filter.key ? Theme.colors.text.inverse : Theme.colors.text.secondary}
+                    strokeWidth={1.5}
+                  />
                   <Text style={[styles.filterText, activeFilter === filter.key && styles.filterTextActive]}>
                     {filter.label}
                   </Text>
@@ -290,8 +263,8 @@ export default function LeaderboardScreen() {
           </ScrollView>
         </Animated.View>
 
-        <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
-          {/* Podium - only show when we have 3+ users */}
+        <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false} keyboardDismissMode="on-drag">
+          {/* Podium */}
           {top3.length >= 3 && !searchQuery && (
             <View style={styles.podiumContainer}>
               <PodiumUser user={top3[1]} rank={2} delay={200} />
@@ -303,20 +276,16 @@ export default function LeaderboardScreen() {
           {/* Rest of leaderboard */}
           <View style={styles.listContainer}>
             {(() => {
-              // Determine which users to show in the list
               let usersToShow: typeof filteredAndSortedUsers;
               let rankOffset: number;
 
               if (searchQuery) {
-                // Search: show all filtered results
                 usersToShow = filteredAndSortedUsers;
                 rankOffset = 1;
               } else if (top3.length >= 3) {
-                // Podium shown: only show users after top 3
                 usersToShow = rest;
                 rankOffset = 4;
               } else {
-                // No podium: show all users in list
                 usersToShow = filteredAndSortedUsers;
                 rankOffset = 1;
               }
@@ -335,42 +304,47 @@ export default function LeaderboardScreen() {
           <View style={{ height: 100 }} />
         </ScrollView>
       </SafeAreaView>
-    </CorduroyBackground>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Theme.colors.background,
+  },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
   loadingText: {
-    color: CorduroyTheme.colors.text.secondary,
+    fontFamily: Theme.typography.fontFamily.light,
+    color: Theme.colors.text.secondary,
     marginTop: 12,
-    fontSize: 14,
+    fontSize: Theme.typography.size.sm,
+    letterSpacing: Theme.typography.tracking.wide,
   },
   emptyContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 40,
-  },
-  emptyIcon: {
-    fontSize: 64,
-    marginBottom: 20,
+    gap: 16,
   },
   emptyTitle: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: CorduroyTheme.colors.text.cream,
-    marginBottom: 12,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size['2xl'],
+    color: Theme.colors.text.primary,
+    letterSpacing: Theme.typography.tracking.wider,
+    marginTop: 8,
   },
   emptyText: {
-    fontSize: 16,
-    color: CorduroyTheme.colors.text.secondary,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.secondary,
     textAlign: 'center',
-    lineHeight: 24,
+    lineHeight: 20,
   },
   safeArea: {
     flex: 1,
@@ -385,55 +359,35 @@ const styles = StyleSheet.create({
   backButton: {
     width: 48,
     height: 48,
+    borderRadius: 24,
+    backgroundColor: Theme.colors.card,
+    justifyContent: 'center',
+    alignItems: 'center',
+    ...Theme.borders.thin,
   },
   backButtonPressed: {
     opacity: 0.7,
-  },
-  backButtonInner: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: CorduroyTheme.colors.card.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
-    ...CorduroyTheme.borders.subtle,
-  },
-  backText: {
-    color: CorduroyTheme.colors.text.cream,
-    fontSize: 22,
-    fontWeight: '600',
   },
   headerCenter: {
     alignItems: 'center',
   },
   headerTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: CorduroyTheme.colors.text.cream,
-    letterSpacing: 4,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xl,
+    color: Theme.colors.text.primary,
+    letterSpacing: Theme.typography.tracking.widest,
   },
   headerUnderline: {
     width: 40,
-    height: 2,
-    backgroundColor: CorduroyTheme.colors.gold.primary,
+    height: 1,
+    backgroundColor: Theme.colors.accent,
     marginVertical: 8,
-    borderRadius: 1,
   },
   headerSubtitle: {
-    fontSize: 11,
-    color: CorduroyTheme.colors.gold.primary,
-    fontWeight: '700',
-    letterSpacing: 2,
-  },
-  profileButton: {
-    width: 48,
-    height: 48,
-  },
-  profileButtonInner: {
-    ...CorduroyTheme.borders.gold,
-  },
-  profileButtonText: {
-    fontSize: 20,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.secondary,
+    letterSpacing: Theme.typography.tracking.wider,
   },
   searchContainer: {
     paddingHorizontal: 20,
@@ -442,20 +396,18 @@ const styles = StyleSheet.create({
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: CorduroyTheme.colors.card.primary,
-    borderRadius: 12,
+    backgroundColor: Theme.colors.card,
+    borderRadius: Theme.radius.lg,
     paddingHorizontal: 16,
-    ...CorduroyTheme.borders.subtle,
-  },
-  searchIcon: {
-    fontSize: 16,
-    marginRight: 10,
+    gap: 12,
+    ...Theme.borders.thin,
   },
   searchInput: {
     flex: 1,
     height: 48,
-    color: CorduroyTheme.colors.text.cream,
-    fontSize: 16,
+    fontFamily: Theme.typography.fontFamily.light,
+    color: Theme.colors.text.primary,
+    fontSize: Theme.typography.size.base,
   },
   filtersContainer: {
     marginBottom: 20,
@@ -469,25 +421,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 10,
     paddingHorizontal: 16,
-    borderRadius: 20,
-    gap: 6,
-    backgroundColor: CorduroyTheme.colors.card.primary,
-    ...CorduroyTheme.borders.subtle,
+    borderRadius: Theme.radius.full,
+    gap: 8,
+    backgroundColor: Theme.colors.card,
+    ...Theme.borders.thin,
   },
   filterPillActive: {
-    backgroundColor: CorduroyTheme.colors.gold.subtle,
-    ...CorduroyTheme.borders.gold,
-  },
-  filterIcon: {
-    fontSize: 14,
+    backgroundColor: Theme.colors.accent,
+    borderColor: Theme.colors.accent,
   },
   filterText: {
-    color: CorduroyTheme.colors.text.secondary,
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: Theme.typography.fontFamily.light,
+    color: Theme.colors.text.secondary,
+    fontSize: Theme.typography.size.sm,
+    letterSpacing: Theme.typography.tracking.wide,
   },
   filterTextActive: {
-    color: CorduroyTheme.colors.gold.primary,
+    color: Theme.colors.text.inverse,
   },
   scrollView: {
     flex: 1,
@@ -511,15 +461,17 @@ const styles = StyleSheet.create({
     position: 'relative',
     marginBottom: 8,
   },
-  avatarGradient: {
+  avatarCircle: {
     width: '100%',
     height: '100%',
     borderRadius: 100,
+    backgroundColor: Theme.colors.card,
     justifyContent: 'center',
     alignItems: 'center',
+    ...Theme.borders.thin,
   },
-  avatarText: {
-    textAlign: 'center',
+  avatarCircleFirst: {
+    borderColor: Theme.colors.accent,
   },
   rankBadge: {
     position: 'absolute',
@@ -528,40 +480,56 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
+    backgroundColor: Theme.colors.card,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 2,
-    borderColor: CorduroyTheme.colors.navy.darkest,
+    ...Theme.borders.thin,
+  },
+  rankBadgeFirst: {
+    backgroundColor: Theme.colors.accent,
+    borderColor: Theme.colors.accent,
   },
   rankBadgeText: {
-    color: CorduroyTheme.colors.navy.darkest,
-    fontSize: 12,
-    fontWeight: '800',
+    fontFamily: Theme.typography.fontFamily.medium,
+    color: Theme.colors.text.primary,
+    fontSize: Theme.typography.size.xs,
   },
   podiumUsername: {
-    color: CorduroyTheme.colors.text.cream,
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: Theme.typography.fontFamily.light,
+    color: Theme.colors.text.primary,
+    fontSize: Theme.typography.size.sm,
     marginBottom: 4,
+    letterSpacing: Theme.typography.tracking.wide,
   },
   podiumScore: {
-    color: CorduroyTheme.colors.gold.primary,
-    fontSize: 18,
-    fontWeight: '800',
+    fontFamily: Theme.typography.fontFamily.light,
+    color: Theme.colors.text.secondary,
+    fontSize: Theme.typography.size.lg,
     marginBottom: 8,
+  },
+  podiumScoreFirst: {
+    color: Theme.colors.text.primary,
   },
   podiumBar: {
     width: '80%',
-    borderTopLeftRadius: 8,
-    borderTopRightRadius: 8,
+    borderTopLeftRadius: Theme.radius.md,
+    borderTopRightRadius: Theme.radius.md,
+    backgroundColor: Theme.colors.card,
     justifyContent: 'flex-end',
     alignItems: 'center',
     paddingBottom: 8,
+    ...Theme.borders.thin,
+    borderBottomWidth: 0,
+  },
+  podiumBarFirst: {
+    backgroundColor: Theme.colors.cardElevated,
+    borderColor: Theme.colors.borderLight,
   },
   podiumBarText: {
-    color: 'rgba(0,0,0,0.5)',
-    fontSize: 14,
-    fontWeight: '800',
+    fontFamily: Theme.typography.fontFamily.light,
+    color: Theme.colors.text.muted,
+    fontSize: Theme.typography.size.sm,
+    letterSpacing: Theme.typography.tracking.wide,
   },
   listContainer: {
     paddingHorizontal: 20,
@@ -571,14 +539,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: CorduroyTheme.colors.card.primary,
-    borderRadius: 16,
+    backgroundColor: Theme.colors.card,
+    borderRadius: Theme.radius.lg,
     padding: 16,
-    ...CorduroyTheme.borders.subtle,
+    ...Theme.borders.thin,
   },
   currentUserRow: {
-    backgroundColor: CorduroyTheme.colors.gold.subtle,
-    ...CorduroyTheme.borders.gold,
+    borderColor: Theme.colors.accent,
   },
   rowPressed: {
     opacity: 0.8,
@@ -592,66 +559,70 @@ const styles = StyleSheet.create({
   rankContainer: {
     width: 32,
     height: 32,
-    borderRadius: 8,
-    backgroundColor: CorduroyTheme.colors.navy.light,
+    borderRadius: Theme.radius.md,
+    backgroundColor: Theme.colors.cardElevated,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
   },
   currentUserRank: {
-    backgroundColor: CorduroyTheme.colors.gold.primary,
+    backgroundColor: Theme.colors.accent,
   },
   rankText: {
-    color: CorduroyTheme.colors.text.secondary,
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: Theme.typography.fontFamily.light,
+    color: Theme.colors.text.secondary,
+    fontSize: Theme.typography.size.sm,
   },
   currentUserRankText: {
-    color: CorduroyTheme.colors.navy.darkest,
+    color: Theme.colors.text.inverse,
   },
   rowAvatar: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: CorduroyTheme.colors.navy.light,
+    backgroundColor: Theme.colors.cardElevated,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
-  },
-  rowAvatarText: {
-    fontSize: 22,
   },
   rowInfo: {
     flex: 1,
   },
   rowUsername: {
-    color: CorduroyTheme.colors.text.cream,
-    fontSize: 16,
-    fontWeight: '600',
-    marginBottom: 2,
+    fontFamily: Theme.typography.fontFamily.regular,
+    color: Theme.colors.text.primary,
+    fontSize: Theme.typography.size.base,
+    marginBottom: 4,
   },
   currentUserUsername: {
-    color: CorduroyTheme.colors.gold.primary,
+    color: Theme.colors.accent,
+  },
+  streakContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   rowStreak: {
-    color: CorduroyTheme.colors.text.muted,
-    fontSize: 12,
+    fontFamily: Theme.typography.fontFamily.light,
+    color: Theme.colors.text.muted,
+    fontSize: Theme.typography.size.xs,
+    letterSpacing: Theme.typography.tracking.wide,
   },
   rowRight: {
     alignItems: 'flex-end',
   },
   rowScore: {
-    color: CorduroyTheme.colors.text.cream,
-    fontSize: 24,
-    fontWeight: '800',
+    fontFamily: Theme.typography.fontFamily.light,
+    color: Theme.colors.text.primary,
+    fontSize: Theme.typography.size['2xl'],
   },
   currentUserScore: {
-    color: CorduroyTheme.colors.gold.primary,
+    color: Theme.colors.accent,
   },
   rowScoreLabel: {
-    color: CorduroyTheme.colors.text.muted,
-    fontSize: 10,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
+    fontFamily: Theme.typography.fontFamily.light,
+    color: Theme.colors.text.muted,
+    fontSize: Theme.typography.size.xs,
+    letterSpacing: Theme.typography.tracking.wider,
   },
 });

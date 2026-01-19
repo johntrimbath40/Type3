@@ -12,14 +12,14 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { LinearGradient } from 'expo-linear-gradient';
 import { CameraView, CameraType, useCameraPermissions, useMicrophonePermissions } from 'expo-camera';
 import { Video, ResizeMode } from 'expo-av';
 import * as ImagePicker from 'expo-image-picker';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { PercentileModal } from '@/components/PercentileModal';
 import { isStrengthChallenge, isRunningChallenge } from '@/utils/percentile-calculator';
-import { CorduroyTheme } from '@/constants/corduroy-theme';
+import { Theme } from '@/constants/theme';
+import { Icon, getIconFromEmoji } from '@/components/Icon';
 import { useAuth } from '@/context/AuthContext';
 import { uploadVideo } from '@/services/storage';
 import { createSubmission } from '@/services/firestore';
@@ -34,13 +34,18 @@ export default function RecordChallengeScreen() {
     challengeName: string;
     challengeIcon: string;
     challengeMetric: string;
+    proofType: 'video' | 'screenshot';
   }>();
+
+  const isVideoProof = params.proofType === 'video';
 
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const [micPermission, requestMicPermission] = useMicrophonePermissions();
   const [facing, setFacing] = useState<CameraType>('back');
   const [recordingState, setRecordingState] = useState<RecordingState>('ready');
   const [videoUri, setVideoUri] = useState<string | null>(null);
+  const [imageUri, setImageUri] = useState<string | null>(null);
+  const mediaUri = isVideoProof ? videoUri : imageUri;
   const [recordingDuration, setRecordingDuration] = useState(0);
   const [resultValue, setResultValue] = useState('');
   const [notes, setNotes] = useState('');
@@ -51,7 +56,6 @@ export default function RecordChallengeScreen() {
   const cameraRef = useRef<CameraView>(null);
   const insets = useSafeAreaInsets();
 
-  // Check if this challenge supports percentile calculation
   const hasPercentileSupport = isStrengthChallenge(params.challengeName || '') !== null ||
     isRunningChallenge(params.challengeName || '') !== null;
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -82,7 +86,7 @@ export default function RecordChallengeScreen() {
 
     try {
       const video = await cameraRef.current.recordAsync({
-        maxDuration: 120, // 2 minutes max
+        maxDuration: 120,
       });
       if (video?.uri) {
         setVideoUri(video.uri);
@@ -121,8 +125,34 @@ export default function RecordChallengeScreen() {
     }
   };
 
-  const retakeVideo = () => {
+  const pickImage = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      quality: 0.8,
+    });
+
+    if (!result.canceled && result.assets[0]) {
+      setImageUri(result.assets[0].uri);
+      setRecordingState('preview');
+    }
+  };
+
+  const takePhoto = async () => {
+    const result = await ImagePicker.launchCameraAsync({
+      allowsEditing: true,
+      quality: 0.8,
+    });
+
+    if (!result.canceled && result.assets[0]) {
+      setImageUri(result.assets[0].uri);
+      setRecordingState('preview');
+    }
+  };
+
+  const retakeMedia = () => {
     setVideoUri(null);
+    setImageUri(null);
     setRecordingState('ready');
     setResultValue('');
     setNotes('');
@@ -139,8 +169,11 @@ export default function RecordChallengeScreen() {
       return;
     }
 
-    if (!videoUri) {
-      Alert.alert('No Video', 'Please record or upload a video');
+    if (!mediaUri) {
+      Alert.alert(
+        isVideoProof ? 'No Video' : 'No Screenshot',
+        isVideoProof ? 'Please record or upload a video' : 'Please take or upload a screenshot'
+      );
       return;
     }
 
@@ -148,21 +181,20 @@ export default function RecordChallengeScreen() {
     setUploadProgress(0);
 
     try {
-      // 1. Upload video to Firebase Storage
-      const videoUrl = await uploadVideo(
+      const mediaUrl = await uploadVideo(
         user.uid,
         params.challengeId || 'unknown',
-        videoUri,
+        mediaUri,
         (progress) => setUploadProgress(progress)
       );
 
-      // 2. Create submission record in Firestore
       await createSubmission({
         userId: user.uid,
         challengeId: params.challengeId || 'unknown',
         challengeName: params.challengeName || 'Challenge',
         challengeIcon: params.challengeIcon || '🏆',
-        videoUrl,
+        videoUrl: mediaUrl,
+        proofType: params.proofType || 'video',
         resultValue: resultValue.trim(),
         notes: notes.trim(),
       });
@@ -181,39 +213,37 @@ export default function RecordChallengeScreen() {
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
-  // Permission check
-  if (!cameraPermission || !micPermission) {
+  // Permission check - only needed for video proof with camera recording
+  if (isVideoProof && (!cameraPermission || !micPermission)) {
     return (
       <View style={styles.container}>
-        <LinearGradient colors={['#0a1628', '#000']} style={styles.gradient}>
-          <ActivityIndicator size="large" color="#FF4444" />
-        </LinearGradient>
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={Theme.colors.accent} />
+        </View>
       </View>
     );
   }
 
-  if (!cameraPermission.granted || !micPermission.granted) {
+  if (isVideoProof && (!cameraPermission?.granted || !micPermission?.granted)) {
     return (
       <View style={styles.container}>
-        <LinearGradient colors={['#0a1628', '#000']} style={styles.gradient}>
-          <SafeAreaView style={styles.safeArea}>
-            <View style={styles.permissionContainer}>
-              <Text style={styles.permissionIcon}>📹</Text>
-              <Text style={styles.permissionTitle}>Camera Access Required</Text>
-              <Text style={styles.permissionText}>
-                To record video proof of your challenge, we need access to your camera and microphone.
-              </Text>
-              <Pressable style={styles.permissionButton} onPress={requestPermissions}>
-                <LinearGradient colors={['#FF4444', '#CC2222']} style={styles.permissionButtonGradient}>
-                  <Text style={styles.permissionButtonText}>Grant Access</Text>
-                </LinearGradient>
-              </Pressable>
-              <Pressable style={styles.backLink} onPress={() => router.back()}>
-                <Text style={styles.backLinkText}>Go Back</Text>
-              </Pressable>
-            </View>
-          </SafeAreaView>
-        </LinearGradient>
+        <SafeAreaView style={styles.safeArea}>
+          <View style={styles.permissionContainer}>
+            <Icon name="video" size={60} color={Theme.colors.text.muted} strokeWidth={1} />
+            <Text style={styles.permissionTitle}>Camera Access Required</Text>
+            <Text style={styles.permissionText}>
+              To record video proof of your challenge, we need access to your camera and microphone.
+            </Text>
+            <Pressable
+              style={({ pressed }) => [styles.permissionButton, pressed && { opacity: 0.8 }]}
+              onPress={requestPermissions}>
+              <Text style={styles.permissionButtonText}>GRANT ACCESS</Text>
+            </Pressable>
+            <Pressable style={styles.backLink} onPress={() => router.back()}>
+              <Text style={styles.backLinkText}>Go Back</Text>
+            </Pressable>
+          </View>
+        </SafeAreaView>
       </View>
     );
   }
@@ -222,54 +252,52 @@ export default function RecordChallengeScreen() {
   if (recordingState === 'submitted') {
     return (
       <View style={styles.container}>
-        <LinearGradient colors={[CorduroyTheme.colors.navy.darkest, CorduroyTheme.colors.navy.dark]} style={styles.gradient}>
-          <SafeAreaView style={styles.safeArea}>
-            <Animated.View entering={FadeIn.duration(500)} style={styles.submittedContainer}>
-              <View style={styles.submittedIcon}>
-                <Text style={styles.submittedEmoji}>⏳</Text>
+        <SafeAreaView style={styles.safeArea}>
+          <Animated.View entering={FadeIn.duration(500)} style={styles.submittedContainer}>
+            <View style={styles.submittedIcon}>
+              <Icon name="clock" size={50} color={Theme.colors.text.primary} strokeWidth={1} />
+            </View>
+            <Text style={styles.submittedTitle}>Submitted!</Text>
+            <Text style={styles.submittedSubtitle}>PENDING VERIFICATION</Text>
+
+            <View style={styles.submittedCard}>
+              <Icon
+                name={getIconFromEmoji(params.challengeIcon || '')}
+                size={40}
+                color={Theme.colors.text.primary}
+                strokeWidth={1.5}
+              />
+              <Text style={styles.submittedChallengeName}>{params.challengeName}</Text>
+              <View style={styles.submittedResult}>
+                <Text style={styles.submittedResultLabel}>YOUR RESULT</Text>
+                <Text style={styles.submittedResultValue}>{resultValue}</Text>
               </View>
-              <Text style={styles.submittedTitle}>Submitted!</Text>
-              <Text style={styles.submittedSubtitle}>Pending Verification</Text>
-
-              <View style={styles.submittedCard}>
-                <Text style={styles.submittedChallengeIcon}>{params.challengeIcon}</Text>
-                <Text style={styles.submittedChallengeName}>{params.challengeName}</Text>
-                <View style={styles.submittedResult}>
-                  <Text style={styles.submittedResultLabel}>Your Result</Text>
-                  <Text style={styles.submittedResultValue}>{resultValue}</Text>
-                </View>
-                <View style={styles.pendingBadge}>
-                  <Text style={styles.pendingBadgeText}>🔍 Under Review</Text>
-                </View>
+              <View style={styles.pendingBadge}>
+                <Icon name="search" size={14} color={Theme.colors.text.primary} strokeWidth={1.5} />
+                <Text style={styles.pendingBadgeText}>Under Review</Text>
               </View>
+            </View>
 
-              {/* Percentile Button */}
-              {hasPercentileSupport && (
-                <Pressable
-                  style={({ pressed }) => [styles.percentileButton, pressed && styles.percentileButtonPressed]}
-                  onPress={() => setShowPercentileModal(true)}>
-                  <Text style={styles.percentileButtonIcon}>📊</Text>
-                  <Text style={styles.percentileButtonText}>See Your Percentile Ranking</Text>
-                  <Text style={styles.percentileButtonArrow}>→</Text>
-                </Pressable>
-              )}
-
-              <Text style={styles.submittedInfo}>
-                Our team will verify your video within 24-48 hours. You'll be notified once approved!
-              </Text>
-
+            {hasPercentileSupport && (
               <Pressable
-                style={styles.doneButton}
-                onPress={() => router.replace('/challenges')}>
-                <LinearGradient
-                  colors={CorduroyTheme.gradients.goldButton}
-                  style={styles.doneButtonGradient}>
-                  <Text style={styles.doneButtonText}>Done</Text>
-                </LinearGradient>
+                style={({ pressed }) => [styles.percentileButton, pressed && styles.percentileButtonPressed]}
+                onPress={() => setShowPercentileModal(true)}>
+                <Icon name="trending-up" size={24} color={Theme.colors.text.primary} strokeWidth={1.5} />
+                <Text style={styles.percentileButtonText}>See Your Percentile Ranking</Text>
+                <Icon name="chevron-right" size={20} color={Theme.colors.text.secondary} strokeWidth={1.5} />
               </Pressable>
-            </Animated.View>
+            )}
 
-            {/* Percentile Modal */}
+            <Text style={styles.submittedInfo}>
+              Our team will verify your video within 24-48 hours. You'll be notified once approved!
+            </Text>
+
+            <Pressable
+              style={({ pressed }) => [styles.doneButton, pressed && { opacity: 0.8 }]}
+              onPress={() => router.replace('/challenges')}>
+              <Text style={styles.doneButtonText}>DONE</Text>
+            </Pressable>
+
             <PercentileModal
               visible={showPercentileModal}
               onClose={() => setShowPercentileModal(false)}
@@ -277,112 +305,181 @@ export default function RecordChallengeScreen() {
               challengeMetric={params.challengeMetric || ''}
               performedValue={resultValue}
             />
-          </SafeAreaView>
-        </LinearGradient>
+          </Animated.View>
+        </SafeAreaView>
       </View>
     );
   }
 
   // Preview/Submitting state
-  if ((recordingState === 'preview' || recordingState === 'submitting') && videoUri) {
+  if ((recordingState === 'preview' || recordingState === 'submitting') && mediaUri) {
     return (
       <View style={styles.container}>
-        <LinearGradient colors={['#0a1628', '#000']} style={styles.gradient}>
-          <SafeAreaView style={styles.safeArea} edges={['top']}>
-            {/* Header */}
-            <View style={styles.header}>
-              <Pressable onPress={retakeVideo} style={styles.headerButton}>
-                <Text style={styles.headerButtonText}>← Retake</Text>
-              </Pressable>
-              <Text style={styles.headerTitle}>Review Video</Text>
-              <View style={styles.headerPlaceholder} />
-            </View>
+        <SafeAreaView style={styles.safeArea} edges={['top']}>
+          {/* Header */}
+          <View style={styles.header}>
+            <Pressable onPress={retakeMedia} style={({ pressed }) => [styles.headerButton, pressed && { opacity: 0.7 }]}>
+              <Icon name="arrow-left" size={18} color={Theme.colors.text.primary} strokeWidth={1.5} />
+              <Text style={styles.headerButtonText}>Retake</Text>
+            </Pressable>
+            <Text style={styles.headerTitle}>{isVideoProof ? 'Review Video' : 'Review Screenshot'}</Text>
+            <View style={styles.headerPlaceholder} />
+          </View>
 
-            <ScrollView style={styles.previewScroll} showsVerticalScrollIndicator={false}>
-              {/* Video Preview */}
-              <View style={styles.videoPreviewContainer}>
+          <ScrollView style={styles.previewScroll} showsVerticalScrollIndicator={false} keyboardDismissMode="on-drag">
+            {/* Media Preview */}
+            <View style={styles.videoPreviewContainer}>
+              {isVideoProof ? (
                 <Video
-                  source={{ uri: videoUri }}
+                  source={{ uri: mediaUri }}
                   style={styles.videoPreview}
                   useNativeControls
                   resizeMode={ResizeMode.CONTAIN}
                   isLooping
                 />
+              ) : (
+                <Animated.Image
+                  entering={FadeIn.duration(300)}
+                  source={{ uri: mediaUri }}
+                  style={styles.imagePreview}
+                  resizeMode="contain"
+                />
+              )}
+            </View>
+
+            {/* Challenge Info */}
+            <View style={styles.challengeInfo}>
+              <Icon
+                name={getIconFromEmoji(params.challengeIcon || '')}
+                size={28}
+                color={Theme.colors.text.primary}
+                strokeWidth={1.5}
+              />
+              <Text style={styles.challengeInfoName}>{params.challengeName}</Text>
+            </View>
+
+            {/* Result Input */}
+            <Animated.View entering={FadeInDown.delay(200)} style={styles.inputSection}>
+              <Text style={styles.inputLabel}>YOUR RESULT *</Text>
+              <View style={styles.inputContainer}>
+                <TextInput
+                  style={styles.input}
+                  placeholder={params.challengeMetric || 'Enter result...'}
+                  placeholderTextColor={Theme.colors.text.muted}
+                  value={resultValue}
+                  onChangeText={setResultValue}
+                  keyboardType="default"
+                />
               </View>
+            </Animated.View>
 
-              {/* Challenge Info */}
-              <View style={styles.challengeInfo}>
-                <Text style={styles.challengeInfoIcon}>{params.challengeIcon}</Text>
-                <Text style={styles.challengeInfoName}>{params.challengeName}</Text>
+            {/* Notes Input */}
+            <Animated.View entering={FadeInDown.delay(300)} style={styles.inputSection}>
+              <Text style={styles.inputLabel}>NOTES (OPTIONAL)</Text>
+              <View style={styles.inputContainer}>
+                <TextInput
+                  style={[styles.input, styles.notesInput]}
+                  placeholder="Any additional details..."
+                  placeholderTextColor={Theme.colors.text.muted}
+                  value={notes}
+                  onChangeText={setNotes}
+                  multiline
+                  numberOfLines={3}
+                />
               </View>
+            </Animated.View>
 
-              {/* Result Input */}
-              <Animated.View entering={FadeInDown.delay(200)} style={styles.inputSection}>
-                <Text style={styles.inputLabel}>Your Result *</Text>
-                <View style={styles.inputContainer}>
-                  <TextInput
-                    style={styles.input}
-                    placeholder={params.challengeMetric || 'Enter result...'}
-                    placeholderTextColor="rgba(255,255,255,0.3)"
-                    value={resultValue}
-                    onChangeText={setResultValue}
-                    keyboardType="default"
-                  />
-                </View>
-              </Animated.View>
+            {/* Submit Button */}
+            <Animated.View entering={FadeInDown.delay(400)} style={styles.submitSection}>
+              <Pressable
+                style={({ pressed }) => [styles.submitButton, pressed && { opacity: 0.8 }]}
+                onPress={submitChallenge}
+                disabled={recordingState === 'submitting'}>
+                {recordingState === 'submitting' ? (
+                  <View style={styles.uploadingContainer}>
+                    <ActivityIndicator color={Theme.colors.text.inverse} />
+                    <Text style={styles.uploadingText}>Uploading... {uploadProgress}%</Text>
+                  </View>
+                ) : (
+                  <>
+                    <Icon name="upload" size={20} color={Theme.colors.text.inverse} strokeWidth={1.5} />
+                    <Text style={styles.submitButtonText}>SUBMIT FOR VERIFICATION</Text>
+                  </>
+                )}
+              </Pressable>
+              <Text style={styles.submitDisclaimer}>
+                By submitting, you confirm this {isVideoProof ? 'video' : 'screenshot'} is authentic and unedited.
+              </Text>
+            </Animated.View>
 
-              {/* Notes Input */}
-              <Animated.View entering={FadeInDown.delay(300)} style={styles.inputSection}>
-                <Text style={styles.inputLabel}>Notes (optional)</Text>
-                <View style={styles.inputContainer}>
-                  <TextInput
-                    style={[styles.input, styles.notesInput]}
-                    placeholder="Any additional details..."
-                    placeholderTextColor="rgba(255,255,255,0.3)"
-                    value={notes}
-                    onChangeText={setNotes}
-                    multiline
-                    numberOfLines={3}
-                  />
-                </View>
-              </Animated.View>
-
-              {/* Submit Button */}
-              <Animated.View entering={FadeInDown.delay(400)} style={styles.submitSection}>
-                <Pressable
-                  style={({ pressed }) => [pressed && { opacity: 0.8 }]}
-                  onPress={submitChallenge}
-                  disabled={recordingState === 'submitting'}>
-                  <LinearGradient colors={['#FF4444', '#CC2222']} style={styles.submitButton}>
-                    {recordingState === 'submitting' ? (
-                      <View style={styles.uploadingContainer}>
-                        <ActivityIndicator color="#fff" />
-                        <Text style={styles.uploadingText}>
-                          Uploading... {uploadProgress}%
-                        </Text>
-                      </View>
-                    ) : (
-                      <>
-                        <Text style={styles.submitButtonIcon}>📤</Text>
-                        <Text style={styles.submitButtonText}>Submit for Verification</Text>
-                      </>
-                    )}
-                  </LinearGradient>
-                </Pressable>
-                <Text style={styles.submitDisclaimer}>
-                  By submitting, you confirm this video is authentic and unedited.
-                </Text>
-              </Animated.View>
-
-              <View style={{ height: 40 }} />
-            </ScrollView>
-          </SafeAreaView>
-        </LinearGradient>
+            <View style={{ height: 40 }} />
+          </ScrollView>
+        </SafeAreaView>
       </View>
     );
   }
 
-  // Recording / Camera state
+  // Screenshot proof - show simple upload UI
+  if (!isVideoProof) {
+    return (
+      <View style={styles.container}>
+        <SafeAreaView style={styles.safeArea}>
+          <View style={styles.screenshotContainer}>
+            {/* Header */}
+            <View style={styles.screenshotHeader}>
+              <Pressable onPress={() => router.back()} style={styles.closeButton}>
+                <Icon name="x" size={20} color={Theme.colors.text.primary} strokeWidth={1.5} />
+              </Pressable>
+              <Text style={styles.screenshotTitle}>Upload Screenshot</Text>
+              <View style={{ width: 44 }} />
+            </View>
+
+            {/* Challenge Info */}
+            <View style={styles.screenshotChallengeInfo}>
+              <Icon
+                name={getIconFromEmoji(params.challengeIcon || '')}
+                size={56}
+                color={Theme.colors.text.primary}
+                strokeWidth={1}
+              />
+              <Text style={styles.screenshotChallengeName}>{params.challengeName}</Text>
+              <View style={styles.proofTypeBadge}>
+                <Icon name="camera" size={14} color={Theme.colors.text.primary} strokeWidth={1.5} />
+                <Text style={styles.proofTypeBadgeText}>Screenshot Required</Text>
+              </View>
+            </View>
+
+            {/* Instructions */}
+            <View style={styles.screenshotInstructions}>
+              <Text style={styles.screenshotInstructionsTitle}>How to submit</Text>
+              <Text style={styles.screenshotInstructionsText}>
+                Take a screenshot or photo showing your completed challenge result. Make sure the metric is clearly visible.
+              </Text>
+            </View>
+
+            {/* Action Buttons */}
+            <View style={styles.screenshotActions}>
+              <Pressable
+                style={({ pressed }) => [styles.screenshotActionPrimary, pressed && { opacity: 0.8 }]}
+                onPress={takePhoto}>
+                <Icon name="camera" size={24} color={Theme.colors.text.inverse} strokeWidth={1.5} />
+                <Text style={styles.screenshotActionPrimaryText}>Take Photo</Text>
+              </Pressable>
+
+              <Pressable
+                style={({ pressed }) => [styles.screenshotActionSecondary, pressed && { opacity: 0.8 }]}
+                onPress={pickImage}>
+                <Icon name="upload" size={24} color={Theme.colors.text.primary} strokeWidth={1.5} />
+                <Text style={styles.screenshotActionSecondaryText}>Upload from Gallery</Text>
+              </Pressable>
+            </View>
+          </View>
+        </SafeAreaView>
+      </View>
+    );
+  }
+
+  // Video proof - Recording / Camera state
   return (
     <View style={styles.container}>
       <CameraView
@@ -395,7 +492,7 @@ export default function RecordChallengeScreen() {
           {/* Top Controls */}
           <View style={styles.topControls}>
             <Pressable onPress={() => router.back()} style={styles.closeButton}>
-              <Text style={styles.closeButtonText}>✕</Text>
+              <Icon name="x" size={20} color="#fff" strokeWidth={1.5} />
             </Pressable>
 
             {recordingState === 'recording' && (
@@ -408,21 +505,30 @@ export default function RecordChallengeScreen() {
             <Pressable
               onPress={() => setFacing(facing === 'back' ? 'front' : 'back')}
               style={styles.flipButton}>
-              <Text style={styles.flipButtonText}>🔄</Text>
+              <Icon name="refresh" size={22} color="#fff" strokeWidth={1.5} />
             </Pressable>
           </View>
 
           {/* Challenge Badge */}
           <View style={styles.challengeBadge}>
-            <Text style={styles.challengeBadgeIcon}>{params.challengeIcon}</Text>
+            <Icon
+              name={getIconFromEmoji(params.challengeIcon || '')}
+              size={22}
+              color="#fff"
+              strokeWidth={1.5}
+            />
             <Text style={styles.challengeBadgeName}>{params.challengeName}</Text>
+            <View style={styles.proofTypeIndicator}>
+              <Icon name="video" size={12} color="#fff" strokeWidth={1.5} />
+              <Text style={styles.proofTypeIndicatorText}>Video</Text>
+            </View>
           </View>
 
           {/* Bottom Controls */}
           <View style={styles.bottomControls}>
             {recordingState === 'ready' && (
               <Pressable onPress={pickVideo} style={styles.galleryButton}>
-                <Text style={styles.galleryButtonText}>📁</Text>
+                <Icon name="upload" size={28} color="#fff" strokeWidth={1.5} />
                 <Text style={styles.galleryLabel}>Upload</Text>
               </Pressable>
             )}
@@ -460,10 +566,12 @@ export default function RecordChallengeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000',
+    backgroundColor: Theme.colors.background,
   },
-  gradient: {
+  loadingContainer: {
     flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   safeArea: {
     flex: 1,
@@ -489,14 +597,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  closeButtonText: {
-    color: '#fff',
-    fontSize: 20,
-  },
   recordingIndicator: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,0,0,0.8)',
+    backgroundColor: Theme.colors.error,
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 20,
@@ -511,7 +615,7 @@ const styles = StyleSheet.create({
   recordingTime: {
     color: '#fff',
     fontSize: 16,
-    fontWeight: '700',
+    fontFamily: Theme.typography.fontFamily.regular,
   },
   flipButton: {
     width: 44,
@@ -520,9 +624,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.5)',
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  flipButtonText: {
-    fontSize: 22,
   },
   challengeBadge: {
     alignSelf: 'center',
@@ -534,13 +635,10 @@ const styles = StyleSheet.create({
     borderRadius: 30,
     gap: 10,
   },
-  challengeBadgeIcon: {
-    fontSize: 24,
-  },
   challengeBadgeName: {
     color: '#fff',
     fontSize: 16,
-    fontWeight: '700',
+    fontFamily: Theme.typography.fontFamily.regular,
   },
   bottomControls: {
     flexDirection: 'row',
@@ -552,12 +650,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
   },
-  galleryButtonText: {
-    fontSize: 28,
-  },
   galleryLabel: {
     color: '#fff',
     fontSize: 12,
+    fontFamily: Theme.typography.fontFamily.light,
   },
   recordButtonOuter: {
     width: 80,
@@ -572,7 +668,7 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: '#FF4444',
+    backgroundColor: Theme.colors.error,
   },
   recordButtonRecording: {
     width: 32,
@@ -589,10 +685,12 @@ const styles = StyleSheet.create({
   recordingHintText: {
     color: 'rgba(255,255,255,0.7)',
     fontSize: 12,
+    fontFamily: Theme.typography.fontFamily.light,
   },
   instructions: {
     color: 'rgba(255,255,255,0.7)',
     fontSize: 14,
+    fontFamily: Theme.typography.fontFamily.light,
     textAlign: 'center',
     paddingHorizontal: 40,
     paddingBottom: 20,
@@ -604,45 +702,43 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 40,
-  },
-  permissionIcon: {
-    fontSize: 60,
-    marginBottom: 20,
+    gap: 16,
   },
   permissionTitle: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: '#fff',
-    marginBottom: 12,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size['2xl'],
+    color: Theme.colors.text.primary,
+    letterSpacing: Theme.typography.tracking.wider,
     textAlign: 'center',
+    marginTop: 16,
   },
   permissionText: {
-    fontSize: 16,
-    color: 'rgba(255,255,255,0.6)',
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.secondary,
     textAlign: 'center',
-    marginBottom: 30,
-    lineHeight: 24,
+    lineHeight: 22,
   },
   permissionButton: {
-    borderRadius: 12,
-    overflow: 'hidden',
-    marginBottom: 16,
-  },
-  permissionButtonGradient: {
+    backgroundColor: Theme.colors.accent,
     paddingVertical: 16,
     paddingHorizontal: 40,
+    borderRadius: Theme.radius.md,
+    marginTop: 16,
   },
   permissionButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '700',
+    fontFamily: Theme.typography.fontFamily.regular,
+    color: Theme.colors.text.inverse,
+    fontSize: Theme.typography.size.sm,
+    letterSpacing: Theme.typography.tracking.widest,
   },
   backLink: {
     padding: 12,
   },
   backLinkText: {
-    color: 'rgba(255,255,255,0.5)',
-    fontSize: 14,
+    fontFamily: Theme.typography.fontFamily.light,
+    color: Theme.colors.text.muted,
+    fontSize: Theme.typography.size.sm,
   },
 
   // Preview styles
@@ -654,17 +750,20 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
   },
   headerButton: {
-    padding: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   headerButtonText: {
-    color: '#FF4444',
-    fontSize: 16,
-    fontWeight: '600',
+    fontFamily: Theme.typography.fontFamily.regular,
+    color: Theme.colors.text.primary,
+    fontSize: Theme.typography.size.sm,
   },
   headerTitle: {
-    color: '#fff',
-    fontSize: 18,
-    fontWeight: '700',
+    fontFamily: Theme.typography.fontFamily.light,
+    color: Theme.colors.text.primary,
+    fontSize: Theme.typography.size.lg,
+    letterSpacing: Theme.typography.tracking.wide,
   },
   headerPlaceholder: {
     width: 70,
@@ -674,13 +773,18 @@ const styles = StyleSheet.create({
   },
   videoPreviewContainer: {
     marginHorizontal: 20,
-    borderRadius: 16,
+    borderRadius: Theme.radius.lg,
     overflow: 'hidden',
     backgroundColor: '#000',
   },
   videoPreview: {
     width: '100%',
     height: 300,
+  },
+  imagePreview: {
+    width: '100%',
+    height: 300,
+    backgroundColor: '#000',
   },
   challengeInfo: {
     flexDirection: 'row',
@@ -689,33 +793,32 @@ const styles = StyleSheet.create({
     gap: 12,
     marginVertical: 20,
   },
-  challengeInfoIcon: {
-    fontSize: 32,
-  },
   challengeInfoName: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#fff',
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xl,
+    color: Theme.colors.text.primary,
+    letterSpacing: Theme.typography.tracking.wide,
   },
   inputSection: {
     paddingHorizontal: 20,
     marginBottom: 20,
   },
   inputLabel: {
-    color: 'rgba(255,255,255,0.7)',
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: Theme.typography.fontFamily.light,
+    color: Theme.colors.text.muted,
+    fontSize: Theme.typography.size.xs,
+    letterSpacing: Theme.typography.tracking.widest,
     marginBottom: 8,
   },
   inputContainer: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: Theme.colors.card,
+    borderRadius: Theme.radius.md,
+    ...Theme.borders.thin,
   },
   input: {
-    color: '#fff',
-    fontSize: 16,
+    fontFamily: Theme.typography.fontFamily.light,
+    color: Theme.colors.text.primary,
+    fontSize: Theme.typography.size.base,
     padding: 16,
   },
   notesInput: {
@@ -729,17 +832,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: Theme.colors.accent,
     paddingVertical: 18,
-    borderRadius: 14,
+    borderRadius: Theme.radius.md,
     gap: 10,
   },
-  submitButtonIcon: {
-    fontSize: 20,
-  },
   submitButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '700',
+    fontFamily: Theme.typography.fontFamily.regular,
+    color: Theme.colors.text.inverse,
+    fontSize: Theme.typography.size.sm,
+    letterSpacing: Theme.typography.tracking.widest,
   },
   uploadingContainer: {
     flexDirection: 'row',
@@ -747,13 +849,14 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   uploadingText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: Theme.typography.fontFamily.regular,
+    color: Theme.colors.text.inverse,
+    fontSize: Theme.typography.size.sm,
   },
   submitDisclaimer: {
-    color: 'rgba(255,255,255,0.4)',
-    fontSize: 12,
+    fontFamily: Theme.typography.fontFamily.light,
+    color: Theme.colors.text.muted,
+    fontSize: Theme.typography.size.xs,
     textAlign: 'center',
     marginTop: 12,
   },
@@ -769,44 +872,40 @@ const styles = StyleSheet.create({
     width: 100,
     height: 100,
     borderRadius: 50,
-    backgroundColor: CorduroyTheme.colors.gold.subtle,
+    backgroundColor: Theme.colors.card,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 20,
-    ...CorduroyTheme.borders.gold,
-  },
-  submittedEmoji: {
-    fontSize: 50,
+    ...Theme.borders.thin,
   },
   submittedTitle: {
-    fontSize: 32,
-    fontWeight: '800',
-    color: CorduroyTheme.colors.text.cream,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size['3xl'],
+    color: Theme.colors.text.primary,
+    letterSpacing: Theme.typography.tracking.wider,
     marginBottom: 8,
   },
   submittedSubtitle: {
-    fontSize: 18,
-    color: CorduroyTheme.colors.gold.primary,
-    fontWeight: '600',
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.secondary,
+    letterSpacing: Theme.typography.tracking.widest,
     marginBottom: 30,
   },
   submittedCard: {
-    backgroundColor: CorduroyTheme.colors.card.primary,
-    borderRadius: 20,
+    backgroundColor: Theme.colors.card,
+    borderRadius: Theme.radius.lg,
     padding: 24,
     alignItems: 'center',
     width: '100%',
     marginBottom: 20,
-    ...CorduroyTheme.borders.subtle,
-  },
-  submittedChallengeIcon: {
-    fontSize: 48,
-    marginBottom: 12,
+    ...Theme.borders.thin,
   },
   submittedChallengeName: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: CorduroyTheme.colors.text.cream,
+    fontFamily: Theme.typography.fontFamily.regular,
+    fontSize: Theme.typography.size.xl,
+    color: Theme.colors.text.primary,
+    marginTop: 12,
     marginBottom: 16,
   },
   submittedResult: {
@@ -814,79 +913,189 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   submittedResultLabel: {
-    fontSize: 12,
-    color: CorduroyTheme.colors.text.muted,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    letterSpacing: Theme.typography.tracking.widest,
     marginBottom: 4,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
   },
   submittedResultValue: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: CorduroyTheme.colors.gold.primary,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size['2xl'],
+    color: Theme.colors.text.primary,
   },
   pendingBadge: {
-    backgroundColor: CorduroyTheme.colors.gold.subtle,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Theme.colors.cardElevated,
     paddingVertical: 10,
     paddingHorizontal: 20,
-    borderRadius: 20,
-    ...CorduroyTheme.borders.gold,
+    borderRadius: Theme.radius.full,
+    gap: 8,
+    ...Theme.borders.thin,
   },
   pendingBadgeText: {
-    color: CorduroyTheme.colors.gold.primary,
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: Theme.typography.fontFamily.light,
+    color: Theme.colors.text.primary,
+    fontSize: Theme.typography.size.sm,
+    letterSpacing: Theme.typography.tracking.wide,
   },
   submittedInfo: {
-    color: CorduroyTheme.colors.text.muted,
-    fontSize: 14,
+    fontFamily: Theme.typography.fontFamily.light,
+    color: Theme.colors.text.muted,
+    fontSize: Theme.typography.size.sm,
     textAlign: 'center',
     lineHeight: 22,
     marginBottom: 30,
   },
   doneButton: {
-    borderRadius: 14,
-    overflow: 'hidden',
-  },
-  doneButtonGradient: {
+    backgroundColor: Theme.colors.accent,
     paddingVertical: 16,
     paddingHorizontal: 60,
+    borderRadius: Theme.radius.md,
   },
   doneButtonText: {
-    color: CorduroyTheme.colors.navy.darkest,
-    fontSize: 16,
-    fontWeight: '700',
+    fontFamily: Theme.typography.fontFamily.regular,
+    color: Theme.colors.text.inverse,
+    fontSize: Theme.typography.size.sm,
+    letterSpacing: Theme.typography.tracking.widest,
   },
 
   // Percentile button styles
   percentileButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: CorduroyTheme.colors.gold.subtle,
+    backgroundColor: Theme.colors.card,
     paddingVertical: 16,
     paddingHorizontal: 20,
-    borderRadius: 16,
+    borderRadius: Theme.radius.lg,
     marginBottom: 20,
     width: '100%',
-    ...CorduroyTheme.borders.gold,
+    ...Theme.borders.thin,
   },
   percentileButtonPressed: {
     opacity: 0.9,
     transform: [{ scale: 0.98 }],
   },
-  percentileButtonIcon: {
-    fontSize: 24,
-    marginRight: 12,
-  },
   percentileButtonText: {
     flex: 1,
-    color: CorduroyTheme.colors.gold.primary,
-    fontSize: 16,
-    fontWeight: '700',
+    fontFamily: Theme.typography.fontFamily.regular,
+    color: Theme.colors.text.primary,
+    fontSize: Theme.typography.size.sm,
+    marginLeft: 12,
   },
-  percentileButtonArrow: {
-    color: CorduroyTheme.colors.gold.primary,
-    fontSize: 20,
-    fontWeight: '600',
+
+  // Screenshot proof styles
+  screenshotContainer: {
+    flex: 1,
+    paddingHorizontal: 24,
+  },
+  screenshotHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 16,
+  },
+  screenshotTitle: {
+    fontFamily: Theme.typography.fontFamily.light,
+    color: Theme.colors.text.primary,
+    fontSize: Theme.typography.size.lg,
+    letterSpacing: Theme.typography.tracking.wide,
+  },
+  screenshotChallengeInfo: {
+    alignItems: 'center',
+    paddingVertical: 40,
+    gap: 16,
+  },
+  screenshotChallengeName: {
+    fontFamily: Theme.typography.fontFamily.light,
+    color: Theme.colors.text.primary,
+    fontSize: Theme.typography.size['2xl'],
+    letterSpacing: Theme.typography.tracking.wider,
+    textAlign: 'center',
+  },
+  proofTypeBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Theme.colors.card,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: Theme.radius.full,
+    gap: 8,
+    ...Theme.borders.thin,
+  },
+  proofTypeBadgeText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    color: Theme.colors.text.primary,
+    fontSize: Theme.typography.size.sm,
+    letterSpacing: Theme.typography.tracking.wide,
+  },
+  proofTypeIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    marginLeft: 10,
+    gap: 6,
+  },
+  proofTypeIndicatorText: {
+    color: '#fff',
+    fontSize: 12,
+    fontFamily: Theme.typography.fontFamily.light,
+  },
+  screenshotInstructions: {
+    backgroundColor: Theme.colors.card,
+    borderRadius: Theme.radius.lg,
+    padding: 20,
+    marginBottom: 30,
+    ...Theme.borders.thin,
+  },
+  screenshotInstructionsTitle: {
+    fontFamily: Theme.typography.fontFamily.regular,
+    color: Theme.colors.text.primary,
+    fontSize: Theme.typography.size.base,
+    marginBottom: 8,
+  },
+  screenshotInstructionsText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    color: Theme.colors.text.secondary,
+    fontSize: Theme.typography.size.sm,
+    lineHeight: 22,
+  },
+  screenshotActions: {
+    gap: 16,
+  },
+  screenshotActionPrimary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Theme.colors.accent,
+    paddingVertical: 18,
+    borderRadius: Theme.radius.md,
+    gap: 12,
+  },
+  screenshotActionPrimaryText: {
+    fontFamily: Theme.typography.fontFamily.regular,
+    color: Theme.colors.text.inverse,
+    fontSize: Theme.typography.size.sm,
+    letterSpacing: Theme.typography.tracking.wide,
+  },
+  screenshotActionSecondary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Theme.colors.card,
+    paddingVertical: 18,
+    borderRadius: Theme.radius.md,
+    gap: 12,
+    ...Theme.borders.thin,
+  },
+  screenshotActionSecondaryText: {
+    fontFamily: Theme.typography.fontFamily.regular,
+    color: Theme.colors.text.primary,
+    fontSize: Theme.typography.size.sm,
+    letterSpacing: Theme.typography.tracking.wide,
   },
 });

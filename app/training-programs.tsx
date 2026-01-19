@@ -194,7 +194,7 @@ function ProgramCard({ program, index }: { program: Program; index: number }) {
   const handlePress = () => {
     Alert.alert(
       '🔒 Premium Program',
-      `"${program.name}" is a premium program.\n\nUnlock all training programs with Johns App Premium for:\n\n✓ Unlimited program access\n✓ Video tutorials\n✓ Progress tracking\n✓ Coach support`,
+      `"${program.name}" is a premium program.\n\nUnlock all training programs with Type3 Premium for:\n\n✓ Unlimited program access\n✓ Video tutorials\n✓ Progress tracking\n✓ Coach support`,
       [
         { text: 'Maybe Later', style: 'cancel' },
         { text: 'Learn More', onPress: () => console.log('Premium upsell') },
@@ -340,6 +340,7 @@ export default function TrainingProgramsScreen() {
         <ScrollView
           style={styles.scrollView}
           showsVerticalScrollIndicator={false}
+          keyboardDismissMode="on-drag"
           contentContainerStyle={styles.scrollContent}>
 
           {programCategories.map((category, index) => (
