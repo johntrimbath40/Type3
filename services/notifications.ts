@@ -7,9 +7,6 @@ import { Platform } from 'react-native';
 import { router } from 'expo-router';
 import { Submission } from '@/types/firebase';
 
-// XP reward constant (should match firestore.ts)
-const CHALLENGE_XP_REWARD = 100;
-
 // Configure how notifications are handled when app is in foreground
 Notifications.setNotificationHandler({
   handleNotification: async () => ({

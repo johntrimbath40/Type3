@@ -1,0 +1,44 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Helper function to check if user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Helper function to check if user owns the file
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Submission videos/images
+    match /submissions/{userId}/{fileName} {
+      // Anyone can read submission media (for viewing)
+      allow read: if true;
+
+      // Users can upload their own submissions
+      allow create: if isOwner(userId) &&
+        request.resource.size < 100 * 1024 * 1024 && // Max 100MB
+        (request.resource.contentType.matches('video/.*') ||
+         request.resource.contentType.matches('image/.*'));
+
+      // Users can update/delete their own files
+      allow update, delete: if isOwner(userId);
+    }
+
+    // Profile pictures
+    match /profiles/{userId}/{fileName} {
+      // Anyone can read profile pictures
+      allow read: if true;
+
+      // Users can upload their own profile picture
+      allow create, update: if isOwner(userId) &&
+        request.resource.size < 5 * 1024 * 1024 && // Max 5MB
+        request.resource.contentType.matches('image/.*');
+
+      // Users can delete their own profile picture
+      allow delete: if isOwner(userId);
+    }
+  }
+}

@@ -9,30 +9,24 @@ import {
   Alert,
   ActivityIndicator,
   Image,
+  TextInput,
+  Linking,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
 import { Theme } from '@/constants/theme';
 import { Icon, IconName, getIconFromEmoji } from '@/components/Icon';
 import { useAuth } from '@/context/AuthContext';
-import { getUserSubmissions, calculateLevel, xpForNextLevel, updateUserProfile, ADMIN_EMAIL } from '@/services/firestore';
+import { getUserSubmissions, updateUserProfile, ADMIN_EMAIL, getUserRank, getUserProfile } from '@/services/firestore';
 import { uploadProfilePicture } from '@/services/storage';
-import { Submission } from '@/types/firebase';
-import ShareModal from '@/components/ShareModal';
+import { Submission, UserProfile } from '@/types/firebase';
+import ShareModal, { ShareableChallenge } from '@/components/ShareModal';
 
 const { width } = Dimensions.get('window');
 
-interface PersonalRecord {
-  id: string;
-  name: string;
-  icon: IconName;
-  value: string;
-  date: string;
-  category: string;
-}
 
 interface Achievement {
   id: string;
@@ -44,27 +38,82 @@ interface Achievement {
   total?: number;
 }
 
-const personalRecords: PersonalRecord[] = [
-  { id: '1', name: 'Bench Press', icon: 'dumbbell', value: '285 lbs', date: 'Dec 15', category: 'Strength' },
-  { id: '2', name: 'Squat', icon: 'dumbbell', value: '365 lbs', date: 'Dec 10', category: 'Strength' },
-  { id: '3', name: 'Deadlift', icon: 'dumbbell', value: '405 lbs', date: 'Nov 28', category: 'Strength' },
-  { id: '4', name: '5K Run', icon: 'footprints', value: '21:32', date: 'Dec 8', category: 'Cardio' },
-  { id: '5', name: 'Pull-ups', icon: 'flame', value: '18 reps', date: 'Dec 12', category: 'Bodyweight' },
-  { id: '6', name: 'Push-ups', icon: 'activity', value: '62 reps', date: 'Dec 5', category: 'Bodyweight' },
-];
 
-const achievements: Achievement[] = [
-  { id: '1', name: 'First Blood', icon: 'target', description: 'Complete your first challenge', unlocked: true },
-  { id: '2', name: 'Week Warrior', icon: 'zap', description: '7 day streak', unlocked: true },
-  { id: '3', name: 'Month Master', icon: 'calendar', description: '30 day streak', unlocked: false, progress: 12, total: 30 },
-  { id: '4', name: 'Century Club', icon: 'award', description: 'Complete 100 challenges', unlocked: false, progress: 64, total: 100 },
-  { id: '5', name: 'Iron Will', icon: 'dumbbell', description: 'Complete all strength challenges', unlocked: false, progress: 28, total: 40 },
-  { id: '6', name: 'Marathon Mind', icon: 'footprints', description: 'Complete all cardio challenges', unlocked: false, progress: 20, total: 30 },
-  { id: '7', name: 'Body Master', icon: 'activity', description: 'Complete all bodyweight challenges', unlocked: false, progress: 16, total: 30 },
-  { id: '8', name: 'Elite Status', icon: 'crown', description: 'Reach top 10 on leaderboard', unlocked: true },
-  { id: '9', name: 'Unstoppable', icon: 'flame', description: 'Complete 5 challenges in one day', unlocked: true },
-  { id: '10', name: 'Early Bird', icon: 'sun', description: 'Complete a challenge before 6am', unlocked: false },
-];
+// Generate achievements based on actual user data
+function getAchievements(
+  completedChallenges: number,
+  approvedSubmissions: Submission[],
+  rank: number
+): Achievement[] {
+  // Count challenges by category from approved submissions
+  const categoryCounts: Record<string, number> = {};
+  approvedSubmissions.forEach(sub => {
+    // Extract category from challenge name or use a default
+    // For now, we'll use simple counting
+  });
+
+  return [
+    {
+      id: '1',
+      name: 'First Blood',
+      icon: 'target',
+      description: 'Complete your first challenge',
+      unlocked: completedChallenges >= 1,
+    },
+    {
+      id: '2',
+      name: 'Getting Started',
+      icon: 'zap',
+      description: 'Complete 5 challenges',
+      unlocked: completedChallenges >= 5,
+      progress: completedChallenges < 5 ? completedChallenges : undefined,
+      total: completedChallenges < 5 ? 5 : undefined,
+    },
+    {
+      id: '3',
+      name: 'Dedicated',
+      icon: 'flame',
+      description: 'Complete 25 challenges',
+      unlocked: completedChallenges >= 25,
+      progress: completedChallenges < 25 ? completedChallenges : undefined,
+      total: completedChallenges < 25 ? 25 : undefined,
+    },
+    {
+      id: '4',
+      name: 'Half Century',
+      icon: 'medal',
+      description: 'Complete 50 challenges',
+      unlocked: completedChallenges >= 50,
+      progress: completedChallenges < 50 ? completedChallenges : undefined,
+      total: completedChallenges < 50 ? 50 : undefined,
+    },
+    {
+      id: '5',
+      name: 'Century Club',
+      icon: 'award',
+      description: 'Complete 100 challenges',
+      unlocked: completedChallenges >= 100,
+      progress: completedChallenges < 100 ? completedChallenges : undefined,
+      total: completedChallenges < 100 ? 100 : undefined,
+    },
+    {
+      id: '6',
+      name: 'Elite Status',
+      icon: 'crown',
+      description: 'Reach top 10 on leaderboard',
+      unlocked: rank > 0 && rank <= 10,
+      progress: rank > 10 ? Math.max(0, 11 - Math.min(rank, 20)) : undefined,
+      total: rank > 10 ? 10 : undefined,
+    },
+    {
+      id: '7',
+      name: 'Podium Finish',
+      icon: 'trophy',
+      description: 'Reach top 3 on leaderboard',
+      unlocked: rank > 0 && rank <= 3,
+    },
+  ];
+}
 
 function ProgressRing({ progress, size, strokeWidth, color }: {
   progress: number;
@@ -162,32 +211,70 @@ function AchievementBadge({ achievement, index }: { achievement: Achievement; in
   );
 }
 
-const testChallenge = {
-  name: '315lb Bench Press',
-  icon: '🏋️',
-  category: 'Strength',
-  difficulty: 'Elite' as const,
-  metric: '315 lbs',
-  completedValue: '320 lbs',
-  completedAt: new Date(),
-};
 
 export default function ProfileScreen() {
+  const { userId } = useLocalSearchParams<{ userId?: string }>();
   const [activeTab, setActiveTab] = useState<'records' | 'achievements'>('records');
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [loadingSubmissions, setLoadingSubmissions] = useState(true);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
+  const [challengeToShare, setChallengeToShare] = useState<ShareableChallenge | null>(null);
+  const [editingInstagram, setEditingInstagram] = useState(false);
+  const [instagramHandle, setInstagramHandle] = useState('');
+  const [savingInstagram, setSavingInstagram] = useState(false);
+  const [userRank, setUserRank] = useState<number>(0);
+  const [viewedProfile, setViewedProfile] = useState<UserProfile | null>(null);
+  const [loadingProfile, setLoadingProfile] = useState(false);
   const { user, userProfile, signOut, loading, refreshUserProfile } = useAuth();
 
+  // Determine if we're viewing another user's profile
+  const isViewingOther = !!(userId && userId !== user?.uid);
+  const displayProfile = isViewingOther ? viewedProfile : userProfile;
+
+  // Fetch another user's profile if viewing someone else
   useEffect(() => {
-    if (user) {
-      getUserSubmissions(user.uid)
+    if (isViewingOther && userId) {
+      setLoadingProfile(true);
+      getUserProfile(userId)
+        .then(setViewedProfile)
+        .catch(console.error)
+        .finally(() => setLoadingProfile(false));
+
+      // Fetch their rank
+      getUserRank(userId)
+        .then((rank) => setUserRank(rank || 0))
+        .catch(console.error);
+
+      // Fetch their submissions
+      getUserSubmissions(userId)
         .then(setSubmissions)
         .catch(console.error)
         .finally(() => setLoadingSubmissions(false));
     }
-  }, [user]);
+  }, [userId, isViewingOther]);
+
+  // Initialize Instagram handle from user profile
+  useEffect(() => {
+    if (userProfile?.instagramHandle && !isViewingOther) {
+      setInstagramHandle(userProfile.instagramHandle);
+    }
+  }, [userProfile?.instagramHandle, isViewingOther]);
+
+  useEffect(() => {
+    if (user && !isViewingOther) {
+      // Fetch submissions for current user
+      getUserSubmissions(user.uid)
+        .then(setSubmissions)
+        .catch(console.error)
+        .finally(() => setLoadingSubmissions(false));
+
+      // Fetch user rank
+      getUserRank(user.uid)
+        .then((rank) => setUserRank(rank || 0))
+        .catch(console.error);
+    }
+  }, [user, isViewingOther]);
 
   const handleLogout = async () => {
     Alert.alert(
@@ -209,6 +296,23 @@ export default function ProfileScreen() {
         },
       ]
     );
+  };
+
+  const handleSaveInstagram = async () => {
+    if (!user) return;
+
+    setSavingInstagram(true);
+    try {
+      // Clean the handle - remove @ if user included it
+      const cleanHandle = instagramHandle.replace(/^@/, '').trim();
+      await updateUserProfile(user.uid, { instagramHandle: cleanHandle || undefined });
+      await refreshUserProfile();
+      setEditingInstagram(false);
+    } catch (error: any) {
+      Alert.alert('Error', 'Failed to save Instagram handle');
+    } finally {
+      setSavingInstagram(false);
+    }
   };
 
   const handleChangeProfilePicture = async () => {
@@ -252,23 +356,36 @@ export default function ProfileScreen() {
     );
   };
 
-  const profile = {
-    username: userProfile?.displayName || 'User',
-    avatar: userProfile?.avatar || '💪',
-    photoURL: userProfile?.photoURL || null,
-    level: userProfile?.level || calculateLevel(userProfile?.totalXP || 0),
-    xp: userProfile?.totalXP || 0,
-    xpToNextLevel: xpForNextLevel(userProfile?.level || 1),
-    totalCompleted: userProfile?.completedChallenges || 0,
-    totalChallenges: 100,
-    rank: 0,
-    streak: userProfile?.streak || 0,
+  const handleShareSubmission = (submission: Submission) => {
+    const shareData: ShareableChallenge = {
+      name: submission.challengeName,
+      icon: submission.challengeIcon || '🏆',
+      category: 'Challenge',
+      resultValue: submission.resultValue,
+      completedAt: submission.reviewedAt?.toDate() || submission.createdAt?.toDate() || new Date(),
+      userName: displayProfile?.displayName || 'User',
+    };
+    setChallengeToShare(shareData);
+    setShowShareModal(true);
   };
 
-  const completionPercent = (profile.totalCompleted / profile.totalChallenges) * 100;
-  const xpPercent = profile.xpToNextLevel > 0 ? (profile.xp / profile.xpToNextLevel) * 100 : 0;
+  const profile = {
+    username: displayProfile?.displayName || 'User',
+    avatar: displayProfile?.avatar || '💪',
+    photoURL: displayProfile?.photoURL || null,
+    totalCompleted: displayProfile?.completedChallenges || 0,
+    totalChallenges: 100,
+    rank: userRank,
+    instagramHandle: displayProfile?.instagramHandle || null,
+  };
 
-  if (loading) {
+  // Generate achievements based on actual user data
+  const approvedSubmissions = submissions.filter(s => s.status === 'approved');
+  const achievements = getAchievements(profile.totalCompleted, approvedSubmissions, userRank);
+
+  const completionPercent = (profile.totalCompleted / profile.totalChallenges) * 100;
+
+  if (loading || loadingProfile) {
     return (
       <View style={styles.container}>
         <View style={styles.loadingContainer}>
@@ -289,28 +406,32 @@ export default function ProfileScreen() {
             <Icon name="arrow-left" size={20} color={Theme.colors.text.primary} strokeWidth={1.5} />
           </Pressable>
           <View style={styles.headerCenter}>
-            <Text style={styles.headerTitle}>PROFILE</Text>
+            <Text style={styles.headerTitle}>{isViewingOther ? 'USER PROFILE' : 'PROFILE'}</Text>
             <View style={styles.headerUnderline} />
           </View>
-          <Pressable
-            onPress={handleLogout}
-            style={({ pressed }) => [styles.headerButton, pressed && styles.headerButtonPressed]}>
-            <Icon name="arrow-right" size={20} color={Theme.colors.error} strokeWidth={1.5} />
-          </Pressable>
+          {isViewingOther ? (
+            <View style={{ width: 48 }} />
+          ) : (
+            <Pressable
+              onPress={handleLogout}
+              style={({ pressed }) => [styles.headerButton, pressed && styles.headerButtonPressed]}>
+              <Icon name="arrow-right" size={20} color={Theme.colors.error} strokeWidth={1.5} />
+            </Pressable>
+          )}
         </Animated.View>
 
         <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false} keyboardDismissMode="on-drag">
           {/* Profile Card */}
           <Animated.View entering={FadeInDown.delay(100).duration(500)} style={styles.profileCardWrapper}>
             <View style={styles.profileCard}>
-              {/* Avatar & Level */}
+              {/* Avatar */}
               <View style={styles.avatarSection}>
                 <Pressable
-                  onPress={handleChangeProfilePicture}
-                  disabled={uploadingPhoto}
-                  style={({ pressed }) => [pressed && { opacity: 0.8 }]}>
+                  onPress={isViewingOther ? undefined : handleChangeProfilePicture}
+                  disabled={uploadingPhoto || isViewingOther}
+                  style={({ pressed }) => [pressed && !isViewingOther && { opacity: 0.8 }]}>
                   <View style={styles.avatarWrapper}>
-                    <ProgressRing progress={xpPercent} size={100} strokeWidth={2} color={Theme.colors.accent} />
+                    <ProgressRing progress={completionPercent} size={100} strokeWidth={2} color={Theme.colors.accent} />
                     <View style={styles.avatarInner}>
                       {uploadingPhoto ? (
                         <ActivityIndicator size="small" color={Theme.colors.accent} />
@@ -320,16 +441,89 @@ export default function ProfileScreen() {
                         <Icon name="user" size={36} color={Theme.colors.text.primary} strokeWidth={1.5} />
                       )}
                     </View>
-                    <View style={styles.levelBadge}>
-                      <Text style={styles.levelText}>{profile.level}</Text>
-                    </View>
-                    <View style={styles.editBadge}>
-                      <Icon name="camera" size={12} color={Theme.colors.text.primary} strokeWidth={1.5} />
-                    </View>
+                    {!isViewingOther && (
+                      <View style={styles.editBadge}>
+                        <Icon name="camera" size={12} color={Theme.colors.text.primary} strokeWidth={1.5} />
+                      </View>
+                    )}
                   </View>
                 </Pressable>
                 <Text style={styles.username}>{profile.username}</Text>
-                <Text style={styles.xpText}>{profile.xp.toLocaleString()} / {profile.xpToNextLevel.toLocaleString()} XP</Text>
+
+                {/* Instagram Handle */}
+                {isViewingOther ? (
+                  // Viewing another user - just show their Instagram if they have one
+                  profile.instagramHandle ? (
+                    <Pressable
+                      style={({ pressed }) => [styles.instagramContainer, pressed && { opacity: 0.7 }]}
+                      onPress={() => Linking.openURL(`https://instagram.com/${profile.instagramHandle}`)}>
+                      <Icon name="instagram" size={14} color={Theme.colors.text.secondary} strokeWidth={1.5} />
+                      <Text style={styles.instagramText}>@{profile.instagramHandle}</Text>
+                      <Icon name="external-link" size={12} color={Theme.colors.text.muted} strokeWidth={1.5} />
+                    </Pressable>
+                  ) : null
+                ) : editingInstagram ? (
+                  <View style={styles.instagramEditContainer}>
+                    <View style={styles.instagramInputWrapper}>
+                      <Text style={styles.instagramAt}>@</Text>
+                      <TextInput
+                        style={styles.instagramInput}
+                        value={instagramHandle}
+                        onChangeText={setInstagramHandle}
+                        placeholder="username"
+                        placeholderTextColor={Theme.colors.text.muted}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        autoFocus
+                      />
+                    </View>
+                    <View style={styles.instagramButtons}>
+                      <Pressable
+                        style={({ pressed }) => [styles.instagramCancelButton, pressed && { opacity: 0.7 }]}
+                        onPress={() => {
+                          setInstagramHandle(userProfile?.instagramHandle || '');
+                          setEditingInstagram(false);
+                        }}>
+                        <Icon name="x" size={16} color={Theme.colors.text.muted} strokeWidth={1.5} />
+                      </Pressable>
+                      <Pressable
+                        style={({ pressed }) => [styles.instagramSaveButton, pressed && { opacity: 0.7 }]}
+                        onPress={handleSaveInstagram}
+                        disabled={savingInstagram}>
+                        {savingInstagram ? (
+                          <ActivityIndicator size="small" color={Theme.colors.text.inverse} />
+                        ) : (
+                          <Icon name="check" size={16} color={Theme.colors.text.inverse} strokeWidth={1.5} />
+                        )}
+                      </Pressable>
+                    </View>
+                  </View>
+                ) : profile.instagramHandle ? (
+                  <View style={styles.instagramRow}>
+                    <Pressable
+                      style={({ pressed }) => [styles.instagramContainerLinked, pressed && { opacity: 0.7 }]}
+                      onPress={() => Linking.openURL(`https://instagram.com/${profile.instagramHandle}`)}>
+                      <Icon name="instagram" size={14} color={Theme.colors.text.secondary} strokeWidth={1.5} />
+                      <Text style={styles.instagramText}>@{profile.instagramHandle}</Text>
+                      <Icon name="external-link" size={12} color={Theme.colors.text.muted} strokeWidth={1.5} />
+                    </Pressable>
+                    <Pressable
+                      style={({ pressed }) => [styles.instagramEditButton, pressed && { opacity: 0.7 }]}
+                      onPress={() => setEditingInstagram(true)}>
+                      <Icon name="edit" size={12} color={Theme.colors.text.muted} strokeWidth={1.5} />
+                    </Pressable>
+                  </View>
+                ) : (
+                  <Pressable
+                    style={({ pressed }) => [styles.instagramContainer, pressed && { opacity: 0.7 }]}
+                    onPress={() => setEditingInstagram(true)}>
+                    <Icon name="instagram" size={14} color={Theme.colors.text.secondary} strokeWidth={1.5} />
+                    <Text style={styles.instagramText}>Add Instagram</Text>
+                    <Icon name="plus" size={12} color={Theme.colors.text.muted} strokeWidth={1.5} />
+                  </Pressable>
+                )}
+
+                <Text style={styles.completionText}>{profile.totalCompleted} / {profile.totalChallenges} Challenges</Text>
               </View>
 
               {/* Quick Stats */}
@@ -337,14 +531,6 @@ export default function ProfileScreen() {
                 <View style={styles.quickStat}>
                   <Text style={styles.quickStatValue}>{profile.rank > 0 ? `#${profile.rank}` : '-'}</Text>
                   <Text style={styles.quickStatLabel}>GLOBAL RANK</Text>
-                </View>
-                <View style={styles.quickStatDivider} />
-                <View style={styles.quickStat}>
-                  <View style={styles.quickStatRow}>
-                    <Icon name="flame" size={16} color={Theme.colors.text.primary} strokeWidth={1.5} />
-                    <Text style={styles.quickStatValue}>{profile.streak}</Text>
-                  </View>
-                  <Text style={styles.quickStatLabel}>DAY STREAK</Text>
                 </View>
                 <View style={styles.quickStatDivider} />
                 <View style={styles.quickStat}>
@@ -394,29 +580,50 @@ export default function ProfileScreen() {
             </Pressable>
           </View>
 
-          {/* Personal Records */}
+          {/* Personal Records / Completed Challenges */}
           {activeTab === 'records' && (
             <View style={styles.recordsContainer}>
-              {personalRecords.map((record, index) => (
-                <Animated.View
-                  key={record.id}
-                  entering={FadeInDown.delay(300 + index * 50).duration(400)}
-                  style={styles.recordCard}>
-                  <View style={styles.recordLeft}>
-                    <View style={styles.recordIcon}>
-                      <Icon name={record.icon} size={20} color={Theme.colors.text.primary} strokeWidth={1.5} />
+              {loadingSubmissions ? (
+                <View style={styles.recordsLoading}>
+                  <ActivityIndicator size="small" color={Theme.colors.accent} />
+                  <Text style={styles.recordsLoadingText}>Loading records...</Text>
+                </View>
+              ) : approvedSubmissions.length === 0 ? (
+                <View style={styles.recordsEmpty}>
+                  <Icon name="target" size={48} color={Theme.colors.text.muted} strokeWidth={1} />
+                  <Text style={styles.recordsEmptyTitle}>No Completed Challenges</Text>
+                  <Text style={styles.recordsEmptyText}>Complete challenges to see them here!</Text>
+                </View>
+              ) : (
+                approvedSubmissions.map((submission, index) => (
+                  <Animated.View
+                    key={submission.id}
+                    entering={FadeInDown.delay(300 + index * 50).duration(400)}
+                    style={styles.recordCard}>
+                    <View style={styles.recordLeft}>
+                      <View style={styles.recordIcon}>
+                        <Text style={styles.recordEmoji}>{submission.challengeIcon || '🏆'}</Text>
+                      </View>
+                      <View style={styles.recordInfo}>
+                        <Text style={styles.recordName}>{submission.challengeName}</Text>
+                        <Text style={styles.recordCategory}>{submission.resultValue}</Text>
+                      </View>
                     </View>
-                    <View style={styles.recordInfo}>
-                      <Text style={styles.recordName}>{record.name}</Text>
-                      <Text style={styles.recordCategory}>{record.category}</Text>
+                    <View style={styles.recordRight}>
+                      <Text style={styles.recordDate}>
+                        {submission.reviewedAt?.toDate().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) || ''}
+                      </Text>
+                      {!isViewingOther && (
+                        <Pressable
+                          onPress={() => handleShareSubmission(submission)}
+                          style={({ pressed }) => [styles.shareRecordButton, pressed && { opacity: 0.7 }]}>
+                          <Icon name="share" size={16} color={Theme.colors.accent} strokeWidth={1.5} />
+                        </Pressable>
+                      )}
                     </View>
-                  </View>
-                  <View style={styles.recordRight}>
-                    <Text style={styles.recordValue}>{record.value}</Text>
-                    <Text style={styles.recordDate}>{record.date}</Text>
-                  </View>
-                </Animated.View>
-              ))}
+                  </Animated.View>
+                ))
+              )}
             </View>
           )}
 
@@ -434,18 +641,8 @@ export default function ProfileScreen() {
             </View>
           )}
 
-          {/* Test Share Button */}
-          <View style={styles.testShareContainer}>
-            <Pressable
-              style={({ pressed }) => [styles.testShareButton, pressed && { opacity: 0.8 }]}
-              onPress={() => setShowShareModal(true)}>
-              <Icon name="share" size={20} color={Theme.colors.text.inverse} strokeWidth={1.5} />
-              <Text style={styles.testShareText}>Test Share Modal</Text>
-            </Pressable>
-          </View>
-
-          {/* Admin Panel Link */}
-          {user?.email === ADMIN_EMAIL && (
+          {/* Admin Panel Link - only show on own profile */}
+          {!isViewingOther && user?.email === ADMIN_EMAIL && (
             <View style={styles.adminContainer}>
               <Pressable
                 style={({ pressed }) => [styles.adminButton, pressed && { opacity: 0.8 }]}
@@ -466,8 +663,11 @@ export default function ProfileScreen() {
         {/* Share Modal */}
         <ShareModal
           visible={showShareModal}
-          onClose={() => setShowShareModal(false)}
-          challenge={testChallenge}
+          onClose={() => {
+            setShowShareModal(false);
+            setChallengeToShare(null);
+          }}
+          challenge={challengeToShare}
         />
       </SafeAreaView>
     </View>
@@ -570,22 +770,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     ...Theme.borders.thin,
   },
-  levelBadge: {
-    position: 'absolute',
-    bottom: 0,
-    right: 0,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: Theme.colors.accent,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  levelText: {
-    fontFamily: Theme.typography.fontFamily.medium,
-    color: Theme.colors.text.inverse,
-    fontSize: Theme.typography.size.sm,
-  },
   username: {
     fontFamily: Theme.typography.fontFamily.light,
     fontSize: Theme.typography.size['3xl'],
@@ -593,7 +777,7 @@ const styles = StyleSheet.create({
     letterSpacing: Theme.typography.tracking.wider,
     marginBottom: 4,
   },
-  xpText: {
+  completionText: {
     fontFamily: Theme.typography.fontFamily.light,
     fontSize: Theme.typography.size.xs,
     color: Theme.colors.text.secondary,
@@ -877,24 +1061,45 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  testShareContainer: {
-    paddingHorizontal: 20,
-    marginTop: 24,
-  },
-  testShareButton: {
-    flexDirection: 'row',
+  recordsLoading: {
     alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Theme.colors.accent,
-    paddingVertical: 16,
-    borderRadius: Theme.radius.md,
-    gap: 10,
+    paddingVertical: 40,
+    gap: 12,
   },
-  testShareText: {
-    fontFamily: Theme.typography.fontFamily.regular,
+  recordsLoadingText: {
+    fontFamily: Theme.typography.fontFamily.light,
     fontSize: Theme.typography.size.sm,
-    color: Theme.colors.text.inverse,
-    letterSpacing: Theme.typography.tracking.wide,
+    color: Theme.colors.text.muted,
+  },
+  recordsEmpty: {
+    alignItems: 'center',
+    paddingVertical: 40,
+    gap: 12,
+  },
+  recordsEmptyTitle: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.lg,
+    color: Theme.colors.text.secondary,
+    marginTop: 8,
+  },
+  recordsEmptyText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.muted,
+    textAlign: 'center',
+  },
+  recordEmoji: {
+    fontSize: 20,
+  },
+  shareRecordButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: Theme.colors.cardElevated,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 4,
+    ...Theme.borders.thin,
   },
   adminContainer: {
     paddingHorizontal: 20,
@@ -924,5 +1129,98 @@ const styles = StyleSheet.create({
     fontSize: Theme.typography.size.xs,
     color: Theme.colors.text.muted,
     marginTop: 2,
+  },
+  instagramRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 8,
+    marginBottom: 4,
+  },
+  instagramContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 8,
+    marginBottom: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    backgroundColor: Theme.colors.cardElevated,
+    borderRadius: Theme.radius.full,
+    ...Theme.borders.thin,
+  },
+  instagramContainerLinked: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    backgroundColor: Theme.colors.cardElevated,
+    borderRadius: Theme.radius.full,
+    ...Theme.borders.thin,
+  },
+  instagramEditButton: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: Theme.colors.cardElevated,
+    justifyContent: 'center',
+    alignItems: 'center',
+    ...Theme.borders.thin,
+  },
+  instagramText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.secondary,
+    letterSpacing: Theme.typography.tracking.wide,
+  },
+  instagramEditContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 8,
+    marginBottom: 4,
+  },
+  instagramInputWrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Theme.colors.cardElevated,
+    borderRadius: Theme.radius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    ...Theme.borders.thin,
+  },
+  instagramAt: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.muted,
+  },
+  instagramInput: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.primary,
+    minWidth: 120,
+    paddingLeft: 4,
+  },
+  instagramButtons: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  instagramCancelButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: Theme.colors.cardElevated,
+    justifyContent: 'center',
+    alignItems: 'center',
+    ...Theme.borders.thin,
+  },
+  instagramSaveButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: Theme.colors.accent,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 });

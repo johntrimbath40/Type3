@@ -12,9 +12,12 @@ import {
   ActivityIndicator,
   Keyboard,
   TouchableWithoutFeedback,
+  Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
+import { sendPasswordResetEmail } from 'firebase/auth';
+import { auth } from '@/config/firebase';
 import { Theme } from '@/constants/theme';
 import { Icon } from '@/components/Icon';
 import { useAuth } from '@/context/AuthContext';
@@ -23,6 +26,9 @@ export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+  const [sendingReset, setSendingReset] = useState(false);
   const { signIn } = useAuth();
 
   const handleLogin = async () => {
@@ -40,6 +46,41 @@ export default function LoginScreen() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleForgotPassword = async () => {
+    if (!resetEmail.trim()) {
+      Alert.alert('Missing Email', 'Please enter your email address');
+      return;
+    }
+
+    setSendingReset(true);
+    try {
+      await sendPasswordResetEmail(auth, resetEmail.trim());
+      Alert.alert(
+        'Email Sent',
+        'Password reset email sent. Check your inbox.',
+        [{ text: 'OK', onPress: () => setShowForgotPassword(false) }]
+      );
+      setResetEmail('');
+    } catch (error: any) {
+      let message = 'Failed to send reset email';
+      if (error.code === 'auth/user-not-found') {
+        message = 'No account found with this email address';
+      } else if (error.code === 'auth/invalid-email') {
+        message = 'Please enter a valid email address';
+      } else if (error.code === 'auth/too-many-requests') {
+        message = 'Too many requests. Please try again later';
+      }
+      Alert.alert('Error', message);
+    } finally {
+      setSendingReset(false);
+    }
+  };
+
+  const openForgotPassword = () => {
+    setResetEmail(email); // Pre-fill with login email if entered
+    setShowForgotPassword(true);
   };
 
   return (
@@ -113,6 +154,13 @@ export default function LoginScreen() {
                 )}
               </Pressable>
 
+              <Pressable
+                onPress={openForgotPassword}
+                disabled={loading}
+                style={({ pressed }) => [styles.forgotPassword, pressed && { opacity: 0.7 }]}>
+                <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
+              </Pressable>
+
               <View style={styles.signupPrompt}>
                 <Text style={styles.signupText}>Don't have an account?</Text>
                 <Pressable onPress={() => router.push('/signup')} disabled={loading}>
@@ -124,6 +172,67 @@ export default function LoginScreen() {
           </TouchableWithoutFeedback>
         </KeyboardAvoidingView>
       </SafeAreaView>
+
+      {/* Forgot Password Modal */}
+      <Modal
+        visible={showForgotPassword}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowForgotPassword(false)}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalOverlay}>
+          <Pressable style={styles.modalBackdrop} onPress={() => setShowForgotPassword(false)} />
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Reset Password</Text>
+              <Pressable
+                onPress={() => setShowForgotPassword(false)}
+                style={({ pressed }) => [styles.modalCloseButton, pressed && { opacity: 0.7 }]}>
+                <Icon name="x" size={20} color={Theme.colors.text.primary} strokeWidth={1.5} />
+              </Pressable>
+            </View>
+
+            <Text style={styles.modalDescription}>
+              Enter your email address and we'll send you a link to reset your password.
+            </Text>
+
+            <View style={styles.modalInputGroup}>
+              <Text style={styles.label}>EMAIL</Text>
+              <View style={styles.inputContainer}>
+                <Icon name="mail" size={18} color={Theme.colors.text.muted} strokeWidth={1.5} />
+                <TextInput
+                  style={styles.input}
+                  value={resetEmail}
+                  onChangeText={setResetEmail}
+                  placeholder="your@email.com"
+                  placeholderTextColor={Theme.colors.text.muted}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoFocus
+                  editable={!sendingReset}
+                />
+              </View>
+            </View>
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.modalButton,
+                pressed && { opacity: 0.9 },
+                sendingReset && { opacity: 0.7 },
+              ]}
+              onPress={handleForgotPassword}
+              disabled={sendingReset}>
+              {sendingReset ? (
+                <ActivityIndicator color={Theme.colors.text.inverse} />
+              ) : (
+                <Text style={styles.modalButtonText}>Send Reset Link</Text>
+              )}
+            </Pressable>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 }
@@ -245,5 +354,75 @@ const styles = StyleSheet.create({
     fontFamily: Theme.typography.fontFamily.regular,
     color: Theme.colors.text.primary,
     fontSize: Theme.typography.size.sm,
+  },
+  forgotPassword: {
+    alignItems: 'center',
+    marginTop: 16,
+  },
+  forgotPasswordText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    color: Theme.colors.text.secondary,
+    fontSize: Theme.typography.size.sm,
+  },
+  modalOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0, 0, 0, 0.85)',
+  },
+  modalContent: {
+    width: '85%',
+    maxWidth: 400,
+    backgroundColor: Theme.colors.card,
+    borderRadius: Theme.radius.lg,
+    padding: 24,
+    ...Theme.borders.thin,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  modalTitle: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xl,
+    color: Theme.colors.text.primary,
+    letterSpacing: Theme.typography.tracking.wider,
+  },
+  modalCloseButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: Theme.colors.cardElevated,
+    justifyContent: 'center',
+    alignItems: 'center',
+    ...Theme.borders.thin,
+  },
+  modalDescription: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.secondary,
+    lineHeight: 20,
+    marginBottom: 20,
+  },
+  modalInputGroup: {
+    marginBottom: 20,
+  },
+  modalButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Theme.colors.accent,
+    paddingVertical: 16,
+    borderRadius: Theme.radius.md,
+  },
+  modalButtonText: {
+    fontFamily: Theme.typography.fontFamily.regular,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.inverse,
+    letterSpacing: Theme.typography.tracking.wide,
   },
 });

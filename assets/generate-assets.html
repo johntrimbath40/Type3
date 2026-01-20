@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>TYPE3 Asset Generator</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300&display=swap" rel="stylesheet">
+  <style>
+    body {
+      margin: 0;
+      padding: 40px;
+      background: #1a1a1a;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 40px;
+      font-family: system-ui;
+      color: white;
+    }
+
+    h2 {
+      margin: 0 0 10px 0;
+      font-weight: 300;
+      color: #888;
+      font-size: 14px;
+    }
+
+    .asset-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* App Icon - 1024x1024 */
+    .app-icon {
+      width: 1024px;
+      height: 1024px;
+      background: #000000;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .app-icon .logo-text {
+      font-family: 'Inter', sans-serif;
+      font-weight: 300;
+      font-size: 180px;
+      letter-spacing: 32px;
+      color: #ffffff;
+      margin-left: 32px; /* compensate for letter-spacing on last char */
+    }
+
+    .app-icon .underline {
+      width: 280px;
+      height: 2px;
+      background: #ffffff;
+    }
+
+    /* Splash Screen - 1284x2778 */
+    .splash-screen {
+      width: 1284px;
+      height: 2778px;
+      background: #000000;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 32px;
+    }
+
+    .splash-screen .logo-text {
+      font-family: 'Inter', sans-serif;
+      font-weight: 300;
+      font-size: 120px;
+      letter-spacing: 24px;
+      color: #ffffff;
+      margin-left: 24px;
+    }
+
+    .splash-screen .tagline {
+      font-family: 'Inter', sans-serif;
+      font-weight: 300;
+      font-size: 24px;
+      letter-spacing: 8px;
+      color: #666666;
+      margin-left: 8px;
+    }
+
+    .instructions {
+      background: #333;
+      padding: 20px 30px;
+      border-radius: 8px;
+      max-width: 600px;
+      line-height: 1.6;
+    }
+
+    .instructions h3 {
+      margin: 0 0 15px 0;
+      color: #fff;
+    }
+
+    .instructions ol {
+      margin: 0;
+      padding-left: 20px;
+      color: #ccc;
+    }
+
+    .instructions li {
+      margin-bottom: 8px;
+    }
+
+    .instructions code {
+      background: #222;
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: #4ade80;
+    }
+
+    /* Scaled preview versions */
+    .preview {
+      transform-origin: top center;
+    }
+
+    .icon-preview {
+      transform: scale(0.25);
+      margin-bottom: -768px;
+    }
+
+    .splash-preview {
+      transform: scale(0.15);
+      margin-bottom: -2360px;
+    }
+  </style>
+</head>
+<body>
+  <div class="instructions">
+    <h3>How to Export These Assets:</h3>
+    <ol>
+      <li>Right-click on each asset below and select <strong>"Inspect"</strong></li>
+      <li>In DevTools, right-click the element and select <strong>"Capture node screenshot"</strong></li>
+      <li>Save the App Icon as <code>icon.png</code> (will be 1024x1024)</li>
+      <li>Save the Splash Screen as <code>splash.png</code> (will be 1284x2778)</li>
+      <li>Move both files to <code>assets/images/</code></li>
+    </ol>
+  </div>
+
+  <div class="asset-container">
+    <h2>APP ICON (1024x1024) - Preview at 25%</h2>
+    <div class="app-icon preview icon-preview">
+      <span class="logo-text">TYPE3</span>
+      <div class="underline"></div>
+    </div>
+  </div>
+
+  <div class="asset-container">
+    <h2>SPLASH SCREEN (1284x2778) - Preview at 15%</h2>
+    <div class="splash-screen preview splash-preview">
+      <span class="logo-text">TYPE3</span>
+      <span class="tagline">CLIMB THE LEADERBOARD.</span>
+    </div>
+  </div>
+
+  <!-- Full size versions for export (hidden by scroll) -->
+  <div style="margin-top: 100px;">
+    <h2>FULL SIZE APP ICON (scroll down, right-click → Inspect → Capture node screenshot)</h2>
+    <div class="app-icon" id="icon-export">
+      <span class="logo-text">TYPE3</span>
+      <div class="underline"></div>
+    </div>
+  </div>
+
+  <div style="margin-top: 50px;">
+    <h2>FULL SIZE SPLASH SCREEN (scroll down, right-click → Inspect → Capture node screenshot)</h2>
+    <div class="splash-screen" id="splash-export">
+      <span class="logo-text">TYPE3</span>
+      <span class="tagline">CLIMB THE LEADERBOARD.</span>
+    </div>
+  </div>
+</body>
+</html>

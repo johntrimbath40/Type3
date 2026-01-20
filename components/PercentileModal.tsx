@@ -10,18 +10,16 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
   withSpring,
-  withSequence,
   withTiming,
   FadeIn,
   FadeInUp,
 } from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
-import { CorduroyTheme } from '@/constants/corduroy-theme';
+import { Theme } from '@/constants/theme';
 import {
   calculateStrengthPercentile,
   calculateRunningPercentile,
@@ -31,7 +29,7 @@ import {
   PercentileResult,
 } from '@/utils/percentile-calculator';
 import { LiftType } from '@/constants/strength-standards';
-import { RaceType, formatSecondsToTime } from '@/constants/running-standards';
+import { Icon } from '@/components/Icon';
 
 const { width } = Dimensions.get('window');
 
@@ -40,13 +38,13 @@ interface PercentileModalProps {
   onClose: () => void;
   challengeName: string;
   challengeMetric: string;
-  performedValue: string; // The actual value the user achieved (e.g., "315 lbs" or "19:45")
+  performedValue: string;
 }
 
 type ModalStage = 'input' | 'result';
 
 function PercentileRing({ percentile, size = 180 }: { percentile: number; size?: number }) {
-  const strokeWidth = 12;
+  const strokeWidth = 8;
   const radius = (size - strokeWidth) / 2;
   const circumference = radius * 2 * Math.PI;
   const strokeDashoffset = circumference - (percentile / 100) * circumference;
@@ -64,7 +62,7 @@ function PercentileRing({ percentile, size = 180 }: { percentile: number; size?:
           cx={size / 2}
           cy={size / 2}
           r={radius}
-          stroke={CorduroyTheme.colors.navy.light}
+          stroke={Theme.colors.border}
           strokeWidth={strokeWidth}
           fill="none"
         />
@@ -72,7 +70,7 @@ function PercentileRing({ percentile, size = 180 }: { percentile: number; size?:
           cx={size / 2}
           cy={size / 2}
           r={radius}
-          stroke={CorduroyTheme.colors.gold.primary}
+          stroke={Theme.colors.text.primary}
           strokeWidth={strokeWidth}
           fill="none"
           strokeDasharray={circumference}
@@ -82,7 +80,7 @@ function PercentileRing({ percentile, size = 180 }: { percentile: number; size?:
       </Svg>
       <View style={styles.ringCenter}>
         <Text style={styles.percentileNumber}>{Math.round(percentile)}</Text>
-        <Text style={styles.percentileLabel}>percentile</Text>
+        <Text style={styles.percentileLabel}>PERCENTILE</Text>
       </View>
     </View>
   );
@@ -101,26 +99,22 @@ export function PercentileModal({
 
   const liftType = isStrengthChallenge(challengeName);
   const raceType = isRunningChallenge(challengeName);
-  const needsBodyweight = liftType !== null && liftType !== 'pushups'; // Push-ups use bodyweight but don't need to ask
+  const needsBodyweight = liftType !== null && liftType !== 'pushups';
 
-  // Animation values
   const scale = useSharedValue(0.8);
   const opacity = useSharedValue(0);
 
   useEffect(() => {
     if (visible) {
-      // Reset state when modal opens
       setStage(needsBodyweight ? 'input' : 'result');
       setBodyweight('');
 
-      // If it's a running challenge, calculate immediately
       if (raceType) {
         const runResult = calculateRunningPercentile(raceType, performedValue);
         setResult(runResult);
         setStage('result');
       }
 
-      // Animation
       scale.value = withSpring(1, { damping: 15 });
       opacity.value = withTiming(1, { duration: 300 });
     } else {
@@ -171,31 +165,28 @@ export function PercentileModal({
         <Pressable style={styles.backdrop} onPress={onClose} />
 
         <Animated.View style={[styles.modalContainer, animatedStyle]}>
-          <LinearGradient
-            colors={[CorduroyTheme.colors.navy.primary, CorduroyTheme.colors.navy.dark]}
-            style={styles.modalContent}>
-
+          <View style={styles.modalContent}>
             {/* Close Button */}
             <Pressable style={styles.closeButton} onPress={onClose}>
-              <Text style={styles.closeButtonText}>×</Text>
+              <Icon name="x" size={20} color={Theme.colors.text.primary} strokeWidth={1.5} />
             </Pressable>
 
             {stage === 'input' && needsBodyweight && (
               <Animated.View entering={FadeIn.duration(300)} style={styles.inputStage}>
-                <Text style={styles.modalTitle}>Calculate Your Percentile</Text>
+                <Text style={styles.modalTitle}>PERCENTILE</Text>
                 <View style={styles.titleUnderline} />
 
                 <Text style={styles.challengeLabel}>{challengeName}</Text>
                 <Text style={styles.performedValue}>{performedValue}</Text>
 
-                <Text style={styles.inputLabel}>Enter your bodyweight (lbs)</Text>
+                <Text style={styles.inputLabel}>ENTER YOUR BODYWEIGHT</Text>
                 <View style={styles.inputContainer}>
                   <TextInput
                     style={styles.input}
                     value={bodyweight}
                     onChangeText={setBodyweight}
                     placeholder="180"
-                    placeholderTextColor={CorduroyTheme.colors.text.muted}
+                    placeholderTextColor={Theme.colors.text.muted}
                     keyboardType="numeric"
                     autoFocus
                   />
@@ -203,34 +194,30 @@ export function PercentileModal({
                 </View>
 
                 <Text style={styles.helpText}>
-                  We'll compare your {liftType ? getLiftName(liftType) : 'lift'} to others at your bodyweight
+                  Compare your {liftType ? getLiftName(liftType) : 'lift'} to others at your bodyweight
                 </Text>
 
                 <Pressable
                   style={({ pressed }) => [
                     styles.calculateButton,
-                    pressed && styles.calculateButtonPressed,
+                    pressed && { opacity: 0.8 },
                     !bodyweight && styles.calculateButtonDisabled,
                   ]}
                   onPress={handleCalculate}
                   disabled={!bodyweight}>
-                  <LinearGradient
-                    colors={CorduroyTheme.gradients.goldButton as unknown as string[]}
-                    style={styles.calculateButtonGradient}>
-                    <Text style={styles.calculateButtonText}>Calculate</Text>
-                  </LinearGradient>
+                  <Text style={styles.calculateButtonText}>Calculate</Text>
                 </Pressable>
               </Animated.View>
             )}
 
             {stage === 'result' && result && (
               <Animated.View entering={FadeInUp.duration(400)} style={styles.resultStage}>
-                <Text style={styles.resultTitle}>Your Performance</Text>
+                <Text style={styles.resultTitle}>YOUR PERFORMANCE</Text>
                 <View style={styles.titleUnderline} />
 
                 <PercentileRing percentile={result.percentile} />
 
-                <View style={[styles.levelBadge, { backgroundColor: result.levelColor + '30' }]}>
+                <View style={[styles.levelBadge, { borderColor: result.levelColor }]}>
                   <Text style={[styles.levelText, { color: result.levelColor }]}>
                     {result.level}
                   </Text>
@@ -240,12 +227,12 @@ export function PercentileModal({
 
                 <View style={styles.statsRow}>
                   <View style={styles.statBox}>
-                    <Text style={styles.statLabel}>Challenge</Text>
+                    <Text style={styles.statLabel}>CHALLENGE</Text>
                     <Text style={styles.statValue}>{challengeName}</Text>
                   </View>
                   <View style={styles.statDivider} />
                   <View style={styles.statBox}>
-                    <Text style={styles.statLabel}>Your Result</Text>
+                    <Text style={styles.statLabel}>YOUR RESULT</Text>
                     <Text style={styles.statValue}>{performedValue}</Text>
                   </View>
                 </View>
@@ -261,14 +248,14 @@ export function PercentileModal({
                 <Pressable
                   style={({ pressed }) => [
                     styles.doneButton,
-                    pressed && styles.doneButtonPressed,
+                    pressed && { opacity: 0.8 },
                   ]}
                   onPress={onClose}>
                   <Text style={styles.doneButtonText}>Done</Text>
                 </Pressable>
               </Animated.View>
             )}
-          </LinearGradient>
+          </View>
         </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
@@ -283,70 +270,67 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.7)',
+    backgroundColor: 'rgba(0,0,0,0.85)',
   },
   modalContainer: {
     width: width - 40,
     maxWidth: 400,
-    borderRadius: 24,
+    borderRadius: Theme.radius.lg,
     overflow: 'hidden',
-    ...CorduroyTheme.shadows.elevated,
   },
   modalContent: {
+    backgroundColor: Theme.colors.card,
     padding: 24,
-    ...CorduroyTheme.borders.gold,
-    borderRadius: 24,
+    borderRadius: Theme.radius.lg,
+    ...Theme.borders.thin,
   },
   closeButton: {
     position: 'absolute',
-    top: 12,
-    right: 12,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: CorduroyTheme.colors.navy.light,
+    top: 16,
+    right: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: Theme.colors.cardElevated,
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 10,
-  },
-  closeButtonText: {
-    color: CorduroyTheme.colors.text.cream,
-    fontSize: 24,
-    fontWeight: '300',
-    marginTop: -2,
+    ...Theme.borders.thin,
   },
   inputStage: {
     alignItems: 'center',
     paddingTop: 20,
   },
   modalTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: CorduroyTheme.colors.text.cream,
-    letterSpacing: 2,
-    textAlign: 'center',
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xl,
+    color: Theme.colors.text.primary,
+    letterSpacing: Theme.typography.tracking.widest,
   },
   titleUnderline: {
-    width: 50,
-    height: 3,
-    backgroundColor: CorduroyTheme.colors.gold.primary,
+    width: 40,
+    height: 1,
+    backgroundColor: Theme.colors.text.primary,
     marginVertical: 16,
-    borderRadius: 2,
   },
   challengeLabel: {
-    fontSize: 16,
-    color: CorduroyTheme.colors.text.secondary,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.secondary,
     marginBottom: 4,
   },
   performedValue: {
-    fontSize: 32,
-    fontWeight: '800',
-    color: CorduroyTheme.colors.gold.primary,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size['3xl'],
+    color: Theme.colors.text.primary,
     marginBottom: 24,
+    letterSpacing: Theme.typography.tracking.wide,
   },
   inputLabel: {
-    fontSize: 14,
-    color: CorduroyTheme.colors.text.secondary,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    letterSpacing: Theme.typography.tracking.widest,
     marginBottom: 12,
     alignSelf: 'flex-start',
   },
@@ -359,60 +343,54 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     height: 56,
-    backgroundColor: CorduroyTheme.colors.navy.light,
-    borderRadius: 12,
+    backgroundColor: Theme.colors.cardElevated,
+    borderRadius: Theme.radius.md,
     paddingHorizontal: 20,
-    fontSize: 24,
-    fontWeight: '700',
-    color: CorduroyTheme.colors.text.cream,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size['2xl'],
+    color: Theme.colors.text.primary,
     textAlign: 'center',
-    ...CorduroyTheme.borders.subtle,
+    ...Theme.borders.thin,
   },
   inputUnit: {
-    fontSize: 18,
-    color: CorduroyTheme.colors.text.secondary,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.base,
+    color: Theme.colors.text.secondary,
     marginLeft: 12,
-    fontWeight: '600',
   },
   helpText: {
-    fontSize: 13,
-    color: CorduroyTheme.colors.text.muted,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.muted,
     textAlign: 'center',
     marginBottom: 24,
     lineHeight: 20,
   },
   calculateButton: {
     width: '100%',
-    borderRadius: 14,
-    overflow: 'hidden',
-  },
-  calculateButtonPressed: {
-    opacity: 0.9,
-    transform: [{ scale: 0.98 }],
-  },
-  calculateButtonDisabled: {
-    opacity: 0.5,
-  },
-  calculateButtonGradient: {
     paddingVertical: 16,
+    borderRadius: Theme.radius.md,
+    backgroundColor: Theme.colors.accent,
     alignItems: 'center',
   },
+  calculateButtonDisabled: {
+    opacity: 0.3,
+  },
   calculateButtonText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: CorduroyTheme.colors.navy.darkest,
-    letterSpacing: 1,
+    fontFamily: Theme.typography.fontFamily.regular,
+    fontSize: Theme.typography.size.base,
+    color: Theme.colors.text.inverse,
+    letterSpacing: Theme.typography.tracking.wide,
   },
   resultStage: {
     alignItems: 'center',
     paddingTop: 20,
   },
   resultTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: CorduroyTheme.colors.text.cream,
-    letterSpacing: 2,
-    textTransform: 'uppercase',
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.secondary,
+    letterSpacing: Theme.typography.tracking.widest,
   },
   ringCenter: {
     position: 'absolute',
@@ -424,33 +402,34 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   percentileNumber: {
+    fontFamily: Theme.typography.fontFamily.light,
     fontSize: 48,
-    fontWeight: '800',
-    color: CorduroyTheme.colors.gold.primary,
+    color: Theme.colors.text.primary,
   },
   percentileLabel: {
-    fontSize: 12,
-    color: CorduroyTheme.colors.text.muted,
-    textTransform: 'uppercase',
-    letterSpacing: 2,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    letterSpacing: Theme.typography.tracking.widest,
+    marginTop: 4,
   },
   levelBadge: {
     paddingVertical: 8,
     paddingHorizontal: 20,
-    borderRadius: 20,
+    borderRadius: Theme.radius.full,
     marginTop: 16,
     marginBottom: 12,
+    borderWidth: 1,
   },
   levelText: {
-    fontSize: 14,
-    fontWeight: '800',
-    textTransform: 'uppercase',
-    letterSpacing: 2,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.sm,
+    letterSpacing: Theme.typography.tracking.widest,
   },
   resultMessage: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: CorduroyTheme.colors.text.cream,
+    fontFamily: Theme.typography.fontFamily.regular,
+    fontSize: Theme.typography.size.base,
+    color: Theme.colors.text.primary,
     textAlign: 'center',
     marginBottom: 20,
   },
@@ -458,11 +437,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     width: '100%',
-    backgroundColor: CorduroyTheme.colors.navy.dark,
-    borderRadius: 12,
+    backgroundColor: Theme.colors.cardElevated,
+    borderRadius: Theme.radius.md,
     padding: 16,
     marginBottom: 12,
-    ...CorduroyTheme.borders.subtle,
+    ...Theme.borders.thin,
   },
   statBox: {
     flex: 1,
@@ -471,47 +450,47 @@ const styles = StyleSheet.create({
   statDivider: {
     width: 1,
     height: 40,
-    backgroundColor: CorduroyTheme.colors.gold.muted,
+    backgroundColor: Theme.colors.border,
   },
   statLabel: {
-    fontSize: 11,
-    color: CorduroyTheme.colors.text.muted,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    letterSpacing: Theme.typography.tracking.wide,
     marginBottom: 4,
   },
   statValue: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: CorduroyTheme.colors.text.cream,
+    fontFamily: Theme.typography.fontFamily.regular,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.primary,
     textAlign: 'center',
   },
   bodyweightNote: {
-    fontSize: 12,
-    color: CorduroyTheme.colors.text.muted,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.muted,
     marginBottom: 8,
   },
   motivationalText: {
-    fontSize: 14,
-    color: CorduroyTheme.colors.text.secondary,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.secondary,
     fontStyle: 'italic',
+    textAlign: 'center',
     marginBottom: 20,
   },
   doneButton: {
     width: '100%',
     paddingVertical: 16,
-    borderRadius: 14,
-    backgroundColor: CorduroyTheme.colors.card.primary,
+    borderRadius: Theme.radius.md,
+    backgroundColor: Theme.colors.cardElevated,
     alignItems: 'center',
-    ...CorduroyTheme.borders.gold,
-  },
-  doneButtonPressed: {
-    opacity: 0.9,
+    ...Theme.borders.thin,
   },
   doneButtonText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: CorduroyTheme.colors.gold.primary,
-    letterSpacing: 1,
+    fontFamily: Theme.typography.fontFamily.regular,
+    fontSize: Theme.typography.size.base,
+    color: Theme.colors.text.primary,
+    letterSpacing: Theme.typography.tracking.wide,
   },
 });

@@ -101,7 +101,7 @@ export default function AdminScreen() {
             setProcessingId(submission.id);
             try {
               await approveSubmission(submission.id, user.uid);
-              Alert.alert('Success', 'Submission approved! User has been awarded XP.');
+              Alert.alert('Success', 'Submission approved!');
             } catch (error: any) {
               Alert.alert('Error', error.message || 'Failed to approve submission');
             } finally {

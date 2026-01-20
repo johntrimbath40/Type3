@@ -41,7 +41,7 @@ const filters: { key: FilterType; label: string; icon: IconName }[] = [
   { key: 'bodyweight', label: 'Bodyweight', icon: 'activity' },
 ];
 
-function PodiumUser({ user, rank, delay }: { user: LeaderboardUser; rank: 1 | 2 | 3; delay: number }) {
+function PodiumUser({ user, rank, delay, onPress }: { user: LeaderboardUser; rank: 1 | 2 | 3; delay: number; onPress: () => void }) {
   const heights = { 1: 120, 2: 90, 3: 70 };
   const avatarSizes = { 1: 70, 2: 56, 3: 48 };
 
@@ -49,16 +49,20 @@ function PodiumUser({ user, rank, delay }: { user: LeaderboardUser; rank: 1 | 2 
     <Animated.View
       entering={FadeInUp.delay(delay).duration(500).springify()}
       style={[styles.podiumItem, rank === 1 && styles.podiumFirst]}>
-      <View style={[styles.avatarContainer, { width: avatarSizes[rank], height: avatarSizes[rank] }]}>
-        <View style={[styles.avatarCircle, rank === 1 && styles.avatarCircleFirst]}>
-          <Icon name="user" size={avatarSizes[rank] * 0.4} color={Theme.colors.text.primary} strokeWidth={1.5} />
+      <Pressable
+        onPress={onPress}
+        style={({ pressed }) => [styles.podiumPressable, pressed && { opacity: 0.8 }]}>
+        <View style={[styles.avatarContainer, { width: avatarSizes[rank], height: avatarSizes[rank] }]}>
+          <View style={[styles.avatarCircle, rank === 1 && styles.avatarCircleFirst]}>
+            <Icon name="user" size={avatarSizes[rank] * 0.4} color={Theme.colors.text.primary} strokeWidth={1.5} />
+          </View>
+          <View style={[styles.rankBadge, rank === 1 && styles.rankBadgeFirst]}>
+            <Text style={styles.rankBadgeText}>{rank}</Text>
+          </View>
         </View>
-        <View style={[styles.rankBadge, rank === 1 && styles.rankBadgeFirst]}>
-          <Text style={styles.rankBadgeText}>{rank}</Text>
-        </View>
-      </View>
-      <Text style={styles.podiumUsername} numberOfLines={1}>{user.username}</Text>
-      <Text style={[styles.podiumScore, rank === 1 && styles.podiumScoreFirst]}>{user.totalCompleted}</Text>
+        <Text style={styles.podiumUsername} numberOfLines={1}>{user.username}</Text>
+        <Text style={[styles.podiumScore, rank === 1 && styles.podiumScoreFirst]}>{user.totalCompleted}</Text>
+      </Pressable>
       <View style={[styles.podiumBar, { height: heights[rank] }, rank === 1 && styles.podiumBarFirst]}>
         <Text style={styles.podiumBarText}>#{rank}</Text>
       </View>
@@ -75,7 +79,7 @@ function LeaderboardRow({ user, rank, index }: { user: LeaderboardUser; rank: nu
           user.isCurrentUser && styles.currentUserRow,
           pressed && styles.rowPressed,
         ]}
-        onPress={() => router.push(`/profile?userId=${user.id}`)}>
+        onPress={() => router.push({ pathname: '/profile', params: { userId: user.id } })}>
         <View style={styles.rowLeft}>
           <View style={[styles.rankContainer, user.isCurrentUser && styles.currentUserRank]}>
             <Text style={[styles.rankText, user.isCurrentUser && styles.currentUserRankText]}>
@@ -89,10 +93,7 @@ function LeaderboardRow({ user, rank, index }: { user: LeaderboardUser; rank: nu
             <Text style={[styles.rowUsername, user.isCurrentUser && styles.currentUserUsername]}>
               {user.username} {user.isCurrentUser && '(You)'}
             </Text>
-            <View style={styles.streakContainer}>
-              <Icon name="flame" size={12} color={Theme.colors.text.muted} strokeWidth={1.5} />
-              <Text style={styles.rowStreak}>{user.streak} day streak</Text>
-            </View>
+            <Text style={styles.rowSubtext}>{user.totalCompleted} challenges completed</Text>
           </View>
         </View>
         <View style={styles.rowRight}>
@@ -267,9 +268,9 @@ export default function LeaderboardScreen() {
           {/* Podium */}
           {top3.length >= 3 && !searchQuery && (
             <View style={styles.podiumContainer}>
-              <PodiumUser user={top3[1]} rank={2} delay={200} />
-              <PodiumUser user={top3[0]} rank={1} delay={0} />
-              <PodiumUser user={top3[2]} rank={3} delay={400} />
+              <PodiumUser user={top3[1]} rank={2} delay={200} onPress={() => router.push({ pathname: '/profile', params: { userId: top3[1].id } })} />
+              <PodiumUser user={top3[0]} rank={1} delay={0} onPress={() => router.push({ pathname: '/profile', params: { userId: top3[0].id } })} />
+              <PodiumUser user={top3[2]} rank={3} delay={400} onPress={() => router.push({ pathname: '/profile', params: { userId: top3[2].id } })} />
             </View>
           )}
 
@@ -454,6 +455,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     width: (width - 60) / 3,
   },
+  podiumPressable: {
+    alignItems: 'center',
+  },
   podiumFirst: {
     marginBottom: 20,
   },
@@ -597,12 +601,7 @@ const styles = StyleSheet.create({
   currentUserUsername: {
     color: Theme.colors.accent,
   },
-  streakContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  rowStreak: {
+  rowSubtext: {
     fontFamily: Theme.typography.fontFamily.light,
     color: Theme.colors.text.muted,
     fontSize: Theme.typography.size.xs,

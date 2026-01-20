@@ -84,6 +84,8 @@ import {
   Clipboard,
   ExternalLink,
   Link,
+  Instagram,
+  AtSign,
   type LucideIcon,
 } from 'lucide-react-native';
 import { Theme } from '@/constants/theme';
@@ -169,7 +171,9 @@ export type IconName =
   | 'copy'
   | 'clipboard'
   | 'external-link'
-  | 'link';
+  | 'link'
+  | 'instagram'
+  | 'at-sign';
 
 // Icon map
 const iconMap: Record<IconName, LucideIcon> = {
@@ -253,6 +257,8 @@ const iconMap: Record<IconName, LucideIcon> = {
   clipboard: Clipboard,
   'external-link': ExternalLink,
   link: Link,
+  instagram: Instagram,
+  'at-sign': AtSign,
 };
 
 // Category icon mapping

@@ -11,123 +11,90 @@ import {
   Linking,
   Platform,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import ViewShot from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
 import * as Clipboard from 'expo-clipboard';
-import * as FileSystem from 'expo-file-system';
 import * as MediaLibrary from 'expo-media-library';
+import { Theme } from '@/constants/theme';
+import { Icon } from '@/components/Icon';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const BADGE_WIDTH = SCREEN_WIDTH - 48;
 
-type Difficulty = 'Beginner' | 'Intermediate' | 'Advanced' | 'Elite';
+// Instagram story ratio is 9:16
+const STORY_WIDTH = SCREEN_WIDTH - 48;
+const STORY_HEIGHT = (STORY_WIDTH * 16) / 9;
 
-interface CompletedChallenge {
+export interface ShareableChallenge {
   name: string;
   icon: string;
   category: string;
-  difficulty: Difficulty;
-  metric: string;
-  completedValue: string;
+  resultValue: string;
   completedAt: Date;
-  videoUrl?: string;
+  userName: string;
 }
 
 interface ShareModalProps {
   visible: boolean;
   onClose: () => void;
-  challenge: CompletedChallenge | null;
+  challenge: ShareableChallenge | null;
 }
 
-const getBrandedMessage = (challengeName: string) => {
-  return `I just completed ${challengeName} on Type3! 🔥💪 #Type3 #FitnessChallenge #ChallengeAccepted`;
+const getBrandedMessage = (challengeName: string, userName: string) => {
+  return `${userName} just completed ${challengeName} on Type3! 💪🔥 #Type3 #FitnessChallenge #ChallengeAccepted`;
 };
 
-const difficultyGradients: Record<Difficulty, [string, string, string]> = {
-  Beginner: ['#22c55e', '#16a34a', '#15803d'],
-  Intermediate: ['#3b82f6', '#2563eb', '#1d4ed8'],
-  Advanced: ['#f97316', '#ea580c', '#c2410c'],
-  Elite: ['#ef4444', '#dc2626', '#b91c1c'],
-};
-
-function AchievementBadge({ challenge }: { challenge: CompletedChallenge }) {
+function AchievementCard({ challenge }: { challenge: ShareableChallenge }) {
   const formatDate = (date: Date) => {
     return date.toLocaleDateString('en-US', {
-      month: 'short',
+      month: 'long',
       day: 'numeric',
       year: 'numeric',
     });
   };
 
   return (
-    <View style={styles.badgeContainer}>
-      <LinearGradient
-        colors={['#0a1628', '#0d1f3c', '#050d18']}
-        style={styles.badgeBackground}>
+    <View style={styles.cardContainer}>
+      {/* Pure black background */}
+      <View style={styles.cardBackground}>
+        {/* Subtle border accent */}
+        <View style={styles.cardBorder}>
+          {/* Top Section - Logo */}
+          <View style={styles.logoSection}>
+            <Text style={styles.logoText}>TYPE3</Text>
+            <View style={styles.logoUnderline} />
+          </View>
 
-        {/* Decorative elements */}
-        <View style={styles.decorTop} />
-        <View style={styles.decorBottom} />
+          {/* Middle Section - Challenge Info */}
+          <View style={styles.challengeSection}>
+            <View style={styles.completedBadge}>
+              <Text style={styles.completedText}>CHALLENGE COMPLETED</Text>
+            </View>
 
-        {/* Header */}
-        <View style={styles.badgeHeader}>
-          <Text style={styles.achievementLabel}>CHALLENGE COMPLETED</Text>
-          <View style={styles.starRow}>
-            <Text style={styles.star}>★</Text>
-            <Text style={styles.star}>★</Text>
-            <Text style={styles.star}>★</Text>
+            <Text style={styles.challengeName}>
+              {challenge.resultValue}
+            </Text>
+            <Text style={styles.challengeSubtitle}>
+              {challenge.name.toUpperCase()}
+            </Text>
+
+            <View style={styles.dividerLine} />
+
+            <View style={styles.userSection}>
+              <Text style={styles.completedByLabel}>COMPLETED BY</Text>
+              <Text style={styles.userName}>{challenge.userName}</Text>
+            </View>
+
+            <Text style={styles.dateText}>{formatDate(challenge.completedAt)}</Text>
+          </View>
+
+          {/* Bottom Section - CTA */}
+          <View style={styles.ctaSection}>
+            <View style={styles.ctaDivider} />
+            <Text style={styles.ctaText}>DOWNLOAD TYPE3</Text>
+            <Text style={styles.tagline}>100 Challenges • Prove Yourself</Text>
           </View>
         </View>
-
-        {/* Main Icon */}
-        <View style={styles.iconWrapper}>
-          <LinearGradient
-            colors={difficultyGradients[challenge.difficulty]}
-            style={styles.iconGradient}>
-            <Text style={styles.mainIcon}>{challenge.icon}</Text>
-          </LinearGradient>
-          <View style={styles.iconGlow} />
-        </View>
-
-        {/* Challenge Name */}
-        <Text style={styles.challengeName}>{challenge.name}</Text>
-
-        {/* Result */}
-        <View style={styles.resultContainer}>
-          <LinearGradient
-            colors={['rgba(255,68,68,0.2)', 'rgba(255,68,68,0.1)']}
-            style={styles.resultGradient}>
-            <Text style={styles.resultLabel}>RESULT</Text>
-            <Text style={styles.resultValue}>{challenge.completedValue}</Text>
-          </LinearGradient>
-        </View>
-
-        {/* Difficulty Badge */}
-        <LinearGradient
-          colors={difficultyGradients[challenge.difficulty]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0 }}
-          style={styles.difficultyBadge}>
-          <Text style={styles.difficultyText}>{challenge.difficulty.toUpperCase()} LEVEL</Text>
-        </LinearGradient>
-
-        {/* Date */}
-        <Text style={styles.dateText}>{formatDate(challenge.completedAt)}</Text>
-
-        {/* Footer */}
-        <View style={styles.badgeFooter}>
-          <View style={styles.divider} />
-          <View style={styles.appBranding}>
-            <Text style={styles.completedOn}>Completed on</Text>
-            <Text style={styles.appName}>TYPE3</Text>
-            <Text style={styles.tagline}>100 Challenges • Climb The Leaderboard</Text>
-          </View>
-          <View style={styles.ctaContainer}>
-            <Text style={styles.ctaText}>Download now & start your journey</Text>
-          </View>
-        </View>
-      </LinearGradient>
+      </View>
     </View>
   );
 }
@@ -166,7 +133,7 @@ export default function ShareModal({ visible, onClose, challenge }: ShareModalPr
 
   const copyMessageToClipboard = async () => {
     if (!challenge) return;
-    const message = getBrandedMessage(challenge.name);
+    const message = getBrandedMessage(challenge.name, challenge.userName);
     await Clipboard.setStringAsync(message);
   };
 
@@ -196,22 +163,16 @@ export default function ShareModal({ visible, onClose, challenge }: ShareModalPr
       const canOpen = await Linking.canOpenURL(instagramUrl);
 
       if (canOpen) {
-        // On iOS, we can pass the image via the URL scheme
-        if (Platform.OS === 'ios') {
-          await Linking.openURL(instagramUrl);
-        } else {
-          await Linking.openURL(instagramUrl);
-        }
+        await Linking.openURL(instagramUrl);
         Alert.alert(
           'Image Saved!',
-          'Your achievement badge has been saved to your photos. The caption has been copied to your clipboard - paste it in your story!',
+          'Your achievement has been saved to your photos. The caption has been copied to your clipboard!',
           [{ text: 'OK' }]
         );
       } else {
-        // Instagram not installed, offer to open App Store
         Alert.alert(
           'Instagram Not Found',
-          'Your achievement badge has been saved to your photos. Install Instagram to share it to your Stories!',
+          'Your achievement has been saved to your photos. Install Instagram to share it to your Stories!',
           [
             { text: 'OK' },
             {
@@ -235,59 +196,30 @@ export default function ShareModal({ visible, onClose, challenge }: ShareModalPr
     }
   };
 
-  const handleTikTok = async () => {
+  const handleSaveToPhotos = async () => {
     if (!challenge) return;
-    setSharingPlatform('tiktok');
+    setSharingPlatform('save');
     setIsSharing(true);
 
     try {
       const imageUri = await captureImage();
       if (!imageUri) {
-        Alert.alert('Error', 'Failed to create share image');
+        Alert.alert('Error', 'Failed to create image');
         return;
       }
 
-      // Save image to camera roll
       const savedUri = await saveToMediaLibrary(imageUri);
-      if (!savedUri) {
-        return;
-      }
-
-      // Copy message to clipboard
-      await copyMessageToClipboard();
-
-      // Try to open TikTok
-      const tiktokUrl = 'tiktok://';
-      const canOpen = await Linking.canOpenURL(tiktokUrl);
-
-      if (canOpen) {
-        await Linking.openURL(tiktokUrl);
+      if (savedUri) {
+        await copyMessageToClipboard();
         Alert.alert(
-          'Image Saved!',
-          'Your achievement badge has been saved to your photos. The caption has been copied to your clipboard - paste it when posting!',
+          'Saved!',
+          'Your achievement has been saved to your photos. Caption copied to clipboard!',
           [{ text: 'OK' }]
-        );
-      } else {
-        Alert.alert(
-          'TikTok Not Found',
-          'Your achievement badge has been saved to your photos. Install TikTok to share your achievement!',
-          [
-            { text: 'OK' },
-            {
-              text: 'Get TikTok',
-              onPress: () => {
-                const storeUrl = Platform.OS === 'ios'
-                  ? 'https://apps.apple.com/app/tiktok/id835599320'
-                  : 'https://play.google.com/store/apps/details?id=com.zhiliaoapp.musically';
-                Linking.openURL(storeUrl);
-              },
-            },
-          ]
         );
       }
     } catch (error) {
-      console.error('TikTok share error:', error);
-      Alert.alert('Error', 'Failed to share to TikTok');
+      console.error('Save error:', error);
+      Alert.alert('Error', 'Failed to save image');
     } finally {
       setIsSharing(false);
       setSharingPlatform(null);
@@ -308,12 +240,10 @@ export default function ShareModal({ visible, onClose, challenge }: ShareModalPr
 
       const isAvailable = await Sharing.isAvailableAsync();
       if (isAvailable) {
-        // Copy message to clipboard before sharing
         await copyMessageToClipboard();
-
         await Sharing.shareAsync(imageUri, {
           mimeType: 'image/png',
-          dialogTitle: getBrandedMessage(challenge.name),
+          dialogTitle: 'Share Achievement',
           UTI: 'public.png',
         });
       } else {
@@ -333,98 +263,94 @@ export default function ShareModal({ visible, onClose, challenge }: ShareModalPr
   return (
     <Modal
       visible={visible}
-      animationType="slide"
+      animationType="fade"
       transparent={true}
       onRequestClose={onClose}>
       <View style={styles.modalOverlay}>
+        <Pressable style={styles.backdrop} onPress={onClose} />
+
         <View style={styles.modalContent}>
-          <LinearGradient
-            colors={['#1a1a2e', '#16213e', '#0f0f1a']}
-            style={styles.modalGradient}>
+          {/* Close Button */}
+          <Pressable
+            onPress={onClose}
+            style={({ pressed }) => [styles.closeButton, pressed && { opacity: 0.7 }]}>
+            <Icon name="x" size={20} color={Theme.colors.text.primary} strokeWidth={1.5} />
+          </Pressable>
 
-            {/* Close Button */}
-            <Pressable onPress={onClose} style={styles.closeButton}>
-              <Text style={styles.closeText}>✕</Text>
-            </Pressable>
+          {/* Title */}
+          <Text style={styles.modalTitle}>SHARE ACHIEVEMENT</Text>
+          <View style={styles.titleUnderline} />
 
-            {/* Title */}
-            <Text style={styles.modalTitle}>Share Your Achievement</Text>
-            <Text style={styles.modalSubtitle}>Let the world know you crushed it</Text>
-
-            {/* Achievement Badge Preview */}
-            <View style={styles.previewContainer}>
+          {/* Achievement Card Preview (scaled down for preview) */}
+          <View style={styles.previewContainer}>
+            <View style={styles.previewWrapper}>
               <ViewShot
                 ref={viewShotRef}
                 options={{ format: 'png', quality: 1 }}
                 style={styles.viewShot}>
-                <AchievementBadge challenge={challenge} />
+                <AchievementCard challenge={challenge} />
               </ViewShot>
             </View>
+          </View>
 
-            {/* Share Buttons */}
-            <View style={styles.shareButtons}>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.shareButton,
-                  styles.instagramButton,
-                  pressed && styles.shareButtonPressed,
-                  isSharing && sharingPlatform === 'instagram' && styles.shareButtonLoading,
-                ]}
-                onPress={handleInstagramStories}
-                disabled={isSharing}>
-                {isSharing && sharingPlatform === 'instagram' ? (
-                  <ActivityIndicator color="#fff" size="small" />
-                ) : (
-                  <>
-                    <Text style={styles.shareButtonIcon}>📸</Text>
-                    <Text style={styles.shareButtonText}>Stories</Text>
-                  </>
-                )}
-              </Pressable>
-
-              <Pressable
-                style={({ pressed }) => [
-                  styles.shareButton,
-                  styles.tiktokButton,
-                  pressed && styles.shareButtonPressed,
-                  isSharing && sharingPlatform === 'tiktok' && styles.shareButtonLoading,
-                ]}
-                onPress={handleTikTok}
-                disabled={isSharing}>
-                {isSharing && sharingPlatform === 'tiktok' ? (
-                  <ActivityIndicator color="#fff" size="small" />
-                ) : (
-                  <>
-                    <Text style={styles.shareButtonIcon}>🎵</Text>
-                    <Text style={styles.shareButtonText}>TikTok</Text>
-                  </>
-                )}
-              </Pressable>
-            </View>
-
-            {/* General Share */}
+          {/* Share Buttons */}
+          <View style={styles.shareButtons}>
             <Pressable
               style={({ pressed }) => [
-                styles.generalShareButton,
-                pressed && styles.shareButtonPressed,
+                styles.shareButton,
+                pressed && { opacity: 0.8 },
+                isSharing && sharingPlatform === 'instagram' && { opacity: 0.5 },
               ]}
-              onPress={handleGeneralShare}
+              onPress={handleInstagramStories}
               disabled={isSharing}>
-              {isSharing && sharingPlatform === 'general' ? (
-                <ActivityIndicator color="#fff" />
+              {isSharing && sharingPlatform === 'instagram' ? (
+                <ActivityIndicator color={Theme.colors.text.primary} size="small" />
               ) : (
                 <>
-                  <Text style={styles.generalShareIcon}>↗</Text>
-                  <Text style={styles.generalShareText}>More Options</Text>
+                  <Icon name="instagram" size={20} color={Theme.colors.text.primary} strokeWidth={1.5} />
+                  <Text style={styles.shareButtonText}>Instagram</Text>
                 </>
               )}
             </Pressable>
 
-            {/* Caption hint */}
-            <Text style={styles.captionHint}>
-              Caption will be copied to clipboard automatically
-            </Text>
-          </LinearGradient>
+            <Pressable
+              style={({ pressed }) => [
+                styles.shareButton,
+                pressed && { opacity: 0.8 },
+                isSharing && sharingPlatform === 'save' && { opacity: 0.5 },
+              ]}
+              onPress={handleSaveToPhotos}
+              disabled={isSharing}>
+              {isSharing && sharingPlatform === 'save' ? (
+                <ActivityIndicator color={Theme.colors.text.primary} size="small" />
+              ) : (
+                <>
+                  <Icon name="download" size={20} color={Theme.colors.text.primary} strokeWidth={1.5} />
+                  <Text style={styles.shareButtonText}>Save</Text>
+                </>
+              )}
+            </Pressable>
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.shareButton,
+                pressed && { opacity: 0.8 },
+                isSharing && sharingPlatform === 'general' && { opacity: 0.5 },
+              ]}
+              onPress={handleGeneralShare}
+              disabled={isSharing}>
+              {isSharing && sharingPlatform === 'general' ? (
+                <ActivityIndicator color={Theme.colors.text.primary} size="small" />
+              ) : (
+                <>
+                  <Icon name="share" size={20} color={Theme.colors.text.primary} strokeWidth={1.5} />
+                  <Text style={styles.shareButtonText}>More</Text>
+                </>
+              )}
+            </Pressable>
+          </View>
+
+          <Text style={styles.captionHint}>Caption will be copied to clipboard</Text>
         </View>
       </View>
     </Modal>
@@ -434,284 +360,206 @@ export default function ShareModal({ visible, onClose, challenge }: ShareModalPr
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.8)',
-    justifyContent: 'flex-end',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0, 0, 0, 0.9)',
   },
   modalContent: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    overflow: 'hidden',
-  },
-  modalGradient: {
+    width: SCREEN_WIDTH - 32,
+    maxWidth: 400,
+    backgroundColor: Theme.colors.card,
+    borderRadius: Theme.radius.lg,
     padding: 24,
-    paddingBottom: 40,
+    alignItems: 'center',
+    ...Theme.borders.thin,
   },
   closeButton: {
     position: 'absolute',
     top: 16,
     right: 16,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: Theme.colors.cardElevated,
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 10,
-  },
-  closeText: {
-    color: '#fff',
-    fontSize: 18,
+    ...Theme.borders.thin,
   },
   modalTitle: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: '#fff',
-    textAlign: 'center',
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.lg,
+    color: Theme.colors.text.primary,
+    letterSpacing: Theme.typography.tracking.widest,
     marginTop: 8,
   },
-  modalSubtitle: {
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.5)',
-    textAlign: 'center',
-    marginTop: 4,
-    marginBottom: 20,
+  titleUnderline: {
+    width: 40,
+    height: 1,
+    backgroundColor: Theme.colors.accent,
+    marginVertical: 16,
   },
   previewContainer: {
     alignItems: 'center',
     marginBottom: 24,
   },
+  previewWrapper: {
+    transform: [{ scale: 0.45 }],
+    marginVertical: -STORY_HEIGHT * 0.275,
+  },
   viewShot: {
-    borderRadius: 20,
+    borderRadius: 12,
     overflow: 'hidden',
   },
   shareButtons: {
     flexDirection: 'row',
-    justifyContent: 'center',
     gap: 12,
-    marginBottom: 16,
+    width: '100%',
   },
   shareButton: {
     flex: 1,
-    paddingVertical: 16,
-    borderRadius: 12,
+    flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 70,
-  },
-  shareButtonPressed: {
-    opacity: 0.8,
-    transform: [{ scale: 0.98 }],
-  },
-  shareButtonLoading: {
-    opacity: 0.7,
-  },
-  instagramButton: {
-    backgroundColor: '#E4405F',
-    borderWidth: 0,
-  },
-  tiktokButton: {
-    backgroundColor: '#000000',
-    borderWidth: 1,
-    borderColor: '#69C9D0',
-  },
-  shareButtonIcon: {
-    fontSize: 24,
-    marginBottom: 6,
+    backgroundColor: Theme.colors.cardElevated,
+    paddingVertical: 16,
+    borderRadius: Theme.radius.md,
+    gap: 8,
+    ...Theme.borders.thin,
   },
   shareButtonText: {
-    color: '#fff',
-    fontSize: 13,
-    fontWeight: '700',
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.secondary,
+    letterSpacing: Theme.typography.tracking.wide,
   },
-  generalShareButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    paddingVertical: 16,
-    borderRadius: 12,
-    gap: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-  },
-  generalShareIcon: {
-    fontSize: 18,
-    color: '#fff',
-  },
-  generalShareText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
+  captionHint: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    marginTop: 16,
   },
 
-  // Achievement Badge Styles
-  badgeContainer: {
-    width: BADGE_WIDTH,
-    borderRadius: 20,
-    overflow: 'hidden',
+  // Achievement Card Styles (9:16 ratio for Instagram stories)
+  cardContainer: {
+    width: STORY_WIDTH,
+    height: STORY_HEIGHT,
   },
-  badgeBackground: {
-    padding: 24,
-    alignItems: 'center',
+  cardBackground: {
+    flex: 1,
+    backgroundColor: '#000000',
   },
-  decorTop: {
-    position: 'absolute',
-    top: -50,
-    right: -50,
-    width: 150,
-    height: 150,
-    borderRadius: 75,
-    backgroundColor: 'rgba(255,68,68,0.15)',
-  },
-  decorBottom: {
-    position: 'absolute',
-    bottom: -30,
-    left: -30,
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: 'rgba(68,136,255,0.1)',
-  },
-  badgeHeader: {
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  achievementLabel: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#FF4444',
-    letterSpacing: 3,
-    marginBottom: 8,
-  },
-  starRow: {
-    flexDirection: 'row',
-    gap: 4,
-  },
-  star: {
-    fontSize: 16,
-    color: '#FFD700',
-  },
-  iconWrapper: {
-    position: 'relative',
-    marginBottom: 16,
-  },
-  iconGradient: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  iconGlow: {
-    position: 'absolute',
-    top: -10,
-    left: -10,
-    right: -10,
-    bottom: -10,
-    borderRadius: 60,
-    backgroundColor: 'rgba(255,68,68,0.2)',
-    zIndex: -1,
-  },
-  mainIcon: {
-    fontSize: 48,
-  },
-  challengeName: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: '#fff',
-    textAlign: 'center',
-    marginBottom: 16,
-  },
-  resultContainer: {
-    marginBottom: 16,
-    borderRadius: 16,
-    overflow: 'hidden',
-  },
-  resultGradient: {
-    paddingVertical: 16,
-    paddingHorizontal: 32,
-    alignItems: 'center',
+  cardBorder: {
+    flex: 1,
     borderWidth: 1,
-    borderColor: 'rgba(255,68,68,0.3)',
-    borderRadius: 16,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+    margin: 16,
+    justifyContent: 'space-between',
+    paddingVertical: 40,
+    paddingHorizontal: 24,
   },
-  resultLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: 'rgba(255,255,255,0.5)',
-    letterSpacing: 2,
-    marginBottom: 4,
+  logoSection: {
+    alignItems: 'center',
   },
-  resultValue: {
-    fontSize: 32,
-    fontWeight: '800',
-    color: '#FF6666',
+  logoText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: 48,
+    color: '#FFFFFF',
+    letterSpacing: 12,
   },
-  difficultyBadge: {
+  logoUnderline: {
+    width: 60,
+    height: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.3)',
+    marginTop: 16,
+  },
+  challengeSection: {
+    alignItems: 'center',
+    flex: 1,
+    justifyContent: 'center',
+  },
+  completedBadge: {
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
     paddingVertical: 8,
     paddingHorizontal: 20,
     borderRadius: 20,
-    marginBottom: 12,
+    marginBottom: 32,
   },
-  difficultyText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#fff',
+  completedText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.6)',
+    letterSpacing: 4,
+  },
+  challengeName: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: 56,
+    color: '#FFFFFF',
+    textAlign: 'center',
+    letterSpacing: 2,
+    marginBottom: 8,
+  },
+  challengeSubtitle: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: 18,
+    color: 'rgba(255, 255, 255, 0.5)',
+    textAlign: 'center',
+    letterSpacing: 6,
+    marginBottom: 40,
+  },
+  dividerLine: {
+    width: 40,
+    height: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    marginBottom: 40,
+  },
+  userSection: {
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  completedByLabel: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: 10,
+    color: 'rgba(255, 255, 255, 0.4)',
+    letterSpacing: 4,
+    marginBottom: 8,
+  },
+  userName: {
+    fontFamily: Theme.typography.fontFamily.regular,
+    fontSize: 24,
+    color: '#FFFFFF',
     letterSpacing: 2,
   },
   dateText: {
-    fontSize: 12,
-    color: 'rgba(255,255,255,0.4)',
-    marginBottom: 20,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: 14,
+    color: 'rgba(255, 255, 255, 0.3)',
+    letterSpacing: 2,
   },
-  badgeFooter: {
-    width: '100%',
+  ctaSection: {
     alignItems: 'center',
   },
-  divider: {
-    width: '80%',
+  ctaDivider: {
+    width: 40,
     height: 1,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    marginBottom: 16,
-  },
-  appBranding: {
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  completedOn: {
-    fontSize: 10,
-    color: 'rgba(255,255,255,0.4)',
-    marginBottom: 4,
-  },
-  appName: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#fff',
-    letterSpacing: 4,
-  },
-  tagline: {
-    fontSize: 10,
-    color: 'rgba(255,255,255,0.4)',
-    marginTop: 4,
-  },
-  ctaContainer: {
-    backgroundColor: 'rgba(255,68,68,0.2)',
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(255,68,68,0.3)',
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    marginBottom: 24,
   },
   ctaText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#FF6666',
-    letterSpacing: 0.5,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: 14,
+    color: 'rgba(255, 255, 255, 0.6)',
+    letterSpacing: 6,
+    marginBottom: 8,
   },
-  captionHint: {
+  tagline: {
+    fontFamily: Theme.typography.fontFamily.light,
     fontSize: 12,
-    color: 'rgba(255,255,255,0.4)',
-    textAlign: 'center',
-    marginTop: 12,
+    color: 'rgba(255, 255, 255, 0.3)',
+    letterSpacing: 2,
   },
 });

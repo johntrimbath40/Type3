@@ -94,18 +94,33 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setupPushNotifications();
   }, [user]);
 
-  // Listen for submission approvals and update user profile when XP is awarded
+  // Listen for submission approvals and update user profile
   useEffect(() => {
     if (!user) return;
 
+    // Track when the subscription started - only notify for approvals after this time
+    const subscriptionStartTime = Date.now();
+    let isInitialLoad = true;
+
     const unsubscribe = subscribeToSubmissionApprovals(user.uid, async (submission: Submission) => {
-      // Refresh user profile when a submission is approved and XP is awarded
+      // Refresh user profile when a submission is approved
       try {
         const profile = await getUserProfile(user.uid);
         setUserProfile(profile);
 
+        // Only send notifications for submissions approved AFTER the subscription started
+        // This prevents notification spam when the app opens
+        const reviewedAt = submission.reviewedAt?.toDate?.();
+        const wasRecentlyApproved = reviewedAt && reviewedAt.getTime() > subscriptionStartTime - 5000; // 5 second buffer
+
+        // Skip notifications during initial load or for old approvals
+        if (isInitialLoad) {
+          return;
+        }
+
         // Send local notification if we haven't already notified about this submission
-        if (!notifiedSubmissions.current.has(submission.id)) {
+        // and it was recently approved
+        if (wasRecentlyApproved && !notifiedSubmissions.current.has(submission.id)) {
           notifiedSubmissions.current.add(submission.id);
           await sendApprovalNotification(submission);
         }
@@ -114,7 +129,16 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }
     });
 
-    return unsubscribe;
+    // After a short delay, mark initial load as complete
+    // This allows the initial snapshot to process without triggering notifications
+    const timer = setTimeout(() => {
+      isInitialLoad = false;
+    }, 2000);
+
+    return () => {
+      unsubscribe();
+      clearTimeout(timer);
+    };
   }, [user]);
 
   // Sign in with email and password

@@ -54,9 +54,7 @@ export async function createUserProfile(
     avatar: data.avatar || randomAvatar,
     createdAt: serverTimestamp() as Timestamp,
     completedChallenges: 0,
-    totalXP: 0,
     streak: 0,
-    level: 1,
     lastActiveAt: serverTimestamp() as Timestamp,
   };
 
@@ -97,14 +95,10 @@ export async function updateUserProfile(
 }
 
 // Increment user stats after approved submission
-export async function incrementUserStats(
-  userId: string,
-  xpEarned: number
-): Promise<void> {
+export async function incrementUserStats(userId: string): Promise<void> {
   const userDoc = doc(usersCollection, userId);
   await updateDoc(userDoc, {
     completedChallenges: increment(1),
-    totalXP: increment(xpEarned),
     lastActiveAt: serverTimestamp(),
   });
 }
@@ -223,10 +217,7 @@ export function subscribeToCompletedChallenges(
   });
 }
 
-// XP reward for completing a challenge
-const CHALLENGE_XP_REWARD = 100;
-
-// Approve a submission and award XP to the user (atomic transaction)
+// Approve a submission and update user stats (atomic transaction)
 // Also auto-completes easier challenges in the same progression
 export async function approveSubmission(
   submissionId: string,
@@ -276,36 +267,25 @@ export async function approveSubmission(
 
     const currentSubmission = submissionDoc.data() as Submission;
 
-    // Only award XP if not already awarded
-    if (currentSubmission.xpAwarded) {
-      // Already processed, just update status if needed
-      if (currentSubmission.status !== 'approved') {
-        transaction.update(submissionRef, {
-          status: 'approved',
-          reviewedAt: serverTimestamp(),
-          reviewedBy: reviewerId || null,
-        });
-      }
+    // Skip if already approved
+    if (currentSubmission.status === 'approved') {
       return;
     }
 
-    // Update submission status and mark XP as awarded
+    // Update submission status
     transaction.update(submissionRef, {
       status: 'approved',
       reviewedAt: serverTimestamp(),
       reviewedBy: reviewerId || null,
-      xpAwarded: true,
     });
 
     // Calculate total challenges completed (1 for main + auto-completed)
     const totalNewChallenges = 1 + challengesToAutoComplete.length;
-    const totalXP = CHALLENGE_XP_REWARD * totalNewChallenges;
 
     // Increment user stats (includes auto-completed challenges)
     const userRef = doc(usersCollection, currentSubmission.userId);
     transaction.update(userRef, {
       completedChallenges: increment(totalNewChallenges),
-      totalXP: increment(totalXP),
       lastActiveAt: serverTimestamp(),
     });
 
@@ -319,21 +299,20 @@ export async function approveSubmission(
         userId: currentSubmission.userId,
         challengeId: challengeId,
         challengeName: challenge.name,
-        videoUrl: null, // No video required for auto-completed
+        videoUrl: null,
         notes: `Auto-completed via ${parentChallengeName}`,
         status: 'approved',
         createdAt: serverTimestamp(),
         reviewedAt: serverTimestamp(),
         reviewedBy: 'system',
-        xpAwarded: true,
-        autoCompleted: true, // Flag to identify auto-completed submissions
+        autoCompleted: true,
       });
     }
   });
 }
 
-// Subscribe to submission approvals and automatically award XP
-// This watches for submissions that become approved but haven't had XP awarded yet
+// Subscribe to submission approvals
+// This watches for submissions that become approved
 export function subscribeToSubmissionApprovals(
   userId: string,
   onApprovalProcessed?: (submission: Submission) => void
@@ -358,42 +337,6 @@ export function subscribeToSubmissionApprovals(
         }
       }
     }
-  });
-}
-
-// Award XP for an already-approved submission (used by the listener)
-async function awardXPForApprovedSubmission(
-  submissionId: string,
-  userId: string
-): Promise<void> {
-  const submissionRef = doc(submissionsCollection, submissionId);
-  const userRef = doc(usersCollection, userId);
-
-  await runTransaction(db, async (transaction) => {
-    const submissionDoc = await transaction.get(submissionRef);
-
-    if (!submissionDoc.exists()) {
-      return;
-    }
-
-    const submission = submissionDoc.data() as Submission;
-
-    // Double-check: only award if not already awarded
-    if (submission.xpAwarded) {
-      return;
-    }
-
-    // Mark XP as awarded on submission
-    transaction.update(submissionRef, {
-      xpAwarded: true,
-    });
-
-    // Increment user stats
-    transaction.update(userRef, {
-      completedChallenges: increment(1),
-      totalXP: increment(CHALLENGE_XP_REWARD),
-      lastActiveAt: serverTimestamp(),
-    });
   });
 }
 
@@ -540,7 +483,6 @@ export async function syncUserProgressions(userId: string): Promise<number> {
       createdAt: serverTimestamp(),
       reviewedAt: serverTimestamp(),
       reviewedBy: 'system',
-      xpAwarded: true,
       autoCompleted: true,
     });
   }
@@ -560,11 +502,11 @@ export async function syncUserProgressions(userId: string): Promise<number> {
 // LEADERBOARD FUNCTIONS
 // =====================
 
-// Get leaderboard (top users by XP)
+// Get leaderboard (top users by completed challenges)
 export async function getLeaderboard(limitCount: number = 50): Promise<LeaderboardEntry[]> {
   const q = query(
     usersCollection,
-    orderBy('totalXP', 'desc'),
+    orderBy('completedChallenges', 'desc'),
     limit(limitCount)
   );
 
@@ -577,9 +519,7 @@ export async function getLeaderboard(limitCount: number = 50): Promise<Leaderboa
       displayName: data.displayName,
       avatar: data.avatar,
       completedChallenges: data.completedChallenges,
-      totalXP: data.totalXP,
       streak: data.streak,
-      level: data.level,
       rank: index + 1,
     };
   }) as LeaderboardEntry[];
@@ -595,7 +535,6 @@ export async function debugFetchAllUsers(): Promise<void> {
       const data = doc.data();
       console.log('DEBUG: User:', doc.id, {
         displayName: data.displayName,
-        totalXP: data.totalXP,
         completedChallenges: data.completedChallenges,
       });
     });
@@ -614,11 +553,11 @@ export function subscribeToLeaderboard(
 
   const q = query(
     usersCollection,
-    orderBy('totalXP', 'desc'),
+    orderBy('completedChallenges', 'desc'),
     limit(limitCount)
   );
 
-  console.log('Leaderboard: Setting up subscription with orderBy totalXP desc');
+  console.log('Leaderboard: Setting up subscription with orderBy completedChallenges desc');
 
   return onSnapshot(
     q,
@@ -626,15 +565,13 @@ export function subscribeToLeaderboard(
       console.log('Leaderboard snapshot received, docs:', snapshot.docs.length);
       const leaderboard = snapshot.docs.map((doc, index) => {
         const data = doc.data();
-        console.log('Leaderboard user:', doc.id, 'totalXP:', data.totalXP);
+        console.log('Leaderboard user:', doc.id, 'completedChallenges:', data.completedChallenges);
         return {
           id: doc.id,
           displayName: data.displayName || 'Unknown',
           avatar: data.avatar || '💪',
           completedChallenges: data.completedChallenges || 0,
-          totalXP: data.totalXP || 0,
           streak: data.streak || 0,
-          level: data.level || 1,
           rank: index + 1,
         };
       }) as LeaderboardEntry[];
@@ -657,27 +594,3 @@ export async function getUserRank(userId: string): Promise<number | null> {
   return userEntry ? userEntry.rank : null;
 }
 
-// =====================
-// UTILITY FUNCTIONS
-// =====================
-
-// Calculate level from XP
-export function calculateLevel(xp: number): number {
-  // Simple level formula: level = floor(sqrt(xp / 100)) + 1
-  return Math.floor(Math.sqrt(xp / 100)) + 1;
-}
-
-// Calculate XP for next level
-export function xpForNextLevel(level: number): number {
-  return level * level * 100;
-}
-
-// Calculate XP progress percentage
-export function calculateXPProgress(xp: number): number {
-  const currentLevel = calculateLevel(xp);
-  const currentLevelXP = xpForNextLevel(currentLevel - 1);
-  const nextLevelXP = xpForNextLevel(currentLevel);
-  const progressXP = xp - currentLevelXP;
-  const requiredXP = nextLevelXP - currentLevelXP;
-  return Math.min(100, Math.round((progressXP / requiredXP) * 100));
-}

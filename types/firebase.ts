@@ -10,11 +10,10 @@ export interface UserProfile {
   avatar: string; // Emoji for fallback
   photoURL?: string; // Profile picture URL from Firebase Storage
   pushToken?: string; // Expo push notification token
+  instagramHandle?: string; // Instagram username
   createdAt: Timestamp;
   completedChallenges: number;
-  totalXP: number;
   streak: number;
-  level: number;
   lastActiveAt?: Timestamp;
 }
 
@@ -40,7 +39,6 @@ export interface Submission {
   reviewedAt?: Timestamp;
   reviewedBy?: string;
   rejectionReason?: string;
-  xpAwarded?: boolean; // Tracks if XP was already credited to prevent double-counting
   autoCompleted?: boolean; // Flag for auto-completed progression challenges
 }
 
@@ -50,10 +48,8 @@ export interface LeaderboardEntry {
   displayName: string;
   avatar: string;
   completedChallenges: number;
-  totalXP: number;
   rank: number;
   streak: number;
-  level: number;
 }
 
 // Create submission input (without auto-generated fields)
@@ -81,8 +77,7 @@ export interface UpdateUserProfileInput {
   avatar?: string;
   photoURL?: string;
   pushToken?: string;
+  instagramHandle?: string;
   completedChallenges?: number;
-  totalXP?: number;
   streak?: number;
-  level?: number;
 }
