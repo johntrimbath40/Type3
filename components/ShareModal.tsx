@@ -7,7 +7,6 @@ import {
   View,
   Dimensions,
   ActivityIndicator,
-  Alert,
   Linking,
   Platform,
 } from 'react-native';
@@ -15,10 +14,13 @@ import ViewShot from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
 import * as Clipboard from 'expo-clipboard';
 import * as MediaLibrary from 'expo-media-library';
+import Animated, { FadeIn, FadeInDown, FadeInUp } from 'react-native-reanimated';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Theme } from '@/constants/theme';
-import { Icon } from '@/components/Icon';
+import { Icon, getIconFromEmoji } from '@/components/Icon';
+import { useAlert } from '@/context/AlertContext';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 // Instagram story ratio is 9:16
 const STORY_WIDTH = SCREEN_WIDTH - 48;
@@ -31,12 +33,15 @@ export interface ShareableChallenge {
   resultValue: string;
   completedAt: Date;
   userName: string;
+  userLevel?: number;
+  difficulty?: string;
 }
 
 interface ShareModalProps {
   visible: boolean;
   onClose: () => void;
   challenge: ShareableChallenge | null;
+  fullScreen?: boolean;
 }
 
 const getBrandedMessage = (challengeName: string, userName: string) => {
@@ -46,52 +51,100 @@ const getBrandedMessage = (challengeName: string, userName: string) => {
 function AchievementCard({ challenge }: { challenge: ShareableChallenge }) {
   const formatDate = (date: Date) => {
     return date.toLocaleDateString('en-US', {
-      month: 'long',
+      month: 'short',
       day: 'numeric',
       year: 'numeric',
-    });
+    }).toUpperCase();
   };
 
+  const iconName = getIconFromEmoji(challenge.icon);
+  const userLevel = challenge.userLevel || 1;
+
   return (
-    <View style={styles.cardContainer}>
-      {/* Pure black background */}
-      <View style={styles.cardBackground}>
-        {/* Subtle border accent */}
-        <View style={styles.cardBorder}>
+    <View style={cardStyles.cardContainer}>
+      {/* Pure black background with subtle gradient overlay */}
+      <View style={cardStyles.cardBackground}>
+        {/* Subtle corner accents */}
+        <View style={cardStyles.cornerTL} />
+        <View style={cardStyles.cornerTR} />
+        <View style={cardStyles.cornerBL} />
+        <View style={cardStyles.cornerBR} />
+
+        {/* Content container */}
+        <View style={cardStyles.contentContainer}>
           {/* Top Section - Logo */}
-          <View style={styles.logoSection}>
-            <Text style={styles.logoText}>TYPE3</Text>
-            <View style={styles.logoUnderline} />
+          <View style={cardStyles.logoSection}>
+            <Text style={cardStyles.logoText}>TYPE3</Text>
+            <View style={cardStyles.logoAccent} />
           </View>
 
-          {/* Middle Section - Challenge Info */}
-          <View style={styles.challengeSection}>
-            <View style={styles.completedBadge}>
-              <Text style={styles.completedText}>CHALLENGE COMPLETED</Text>
+          {/* Verified Badge */}
+          <View style={cardStyles.verifiedSection}>
+            <View style={cardStyles.verifiedBadge}>
+              <Icon name="check-circle" size={16} color="#22c55e" strokeWidth={2} />
+              <Text style={cardStyles.verifiedText}>VERIFIED</Text>
             </View>
-
-            <Text style={styles.challengeName}>
-              {challenge.resultValue}
-            </Text>
-            <Text style={styles.challengeSubtitle}>
-              {challenge.name.toUpperCase()}
-            </Text>
-
-            <View style={styles.dividerLine} />
-
-            <View style={styles.userSection}>
-              <Text style={styles.completedByLabel}>COMPLETED BY</Text>
-              <Text style={styles.userName}>{challenge.userName}</Text>
-            </View>
-
-            <Text style={styles.dateText}>{formatDate(challenge.completedAt)}</Text>
           </View>
 
-          {/* Bottom Section - CTA */}
-          <View style={styles.ctaSection}>
-            <View style={styles.ctaDivider} />
-            <Text style={styles.ctaText}>DOWNLOAD TYPE3</Text>
-            <Text style={styles.tagline}>100 Challenges • Prove Yourself</Text>
+          {/* Challenge Icon */}
+          <View style={cardStyles.iconSection}>
+            <View style={cardStyles.iconOuterRing}>
+              <View style={cardStyles.iconInnerRing}>
+                <Icon
+                  name={iconName}
+                  size={48}
+                  color="#FFFFFF"
+                  strokeWidth={1.5}
+                />
+              </View>
+            </View>
+          </View>
+
+          {/* Result Section */}
+          <View style={cardStyles.resultSection}>
+            <Text style={cardStyles.resultValue}>{challenge.resultValue}</Text>
+            <View style={cardStyles.challengeNameContainer}>
+              <View style={cardStyles.challengeNameLine} />
+              <Text style={cardStyles.challengeName}>{challenge.name.toUpperCase()}</Text>
+              <View style={cardStyles.challengeNameLine} />
+            </View>
+          </View>
+
+          {/* Category Badge */}
+          <View style={cardStyles.categorySection}>
+            <View style={cardStyles.categoryBadge}>
+              <Text style={cardStyles.categoryText}>{challenge.category.toUpperCase()}</Text>
+              {challenge.difficulty && (
+                <>
+                  <View style={cardStyles.categoryDivider} />
+                  <Text style={cardStyles.difficultyText}>{challenge.difficulty.toUpperCase()}</Text>
+                </>
+              )}
+            </View>
+          </View>
+
+          {/* User Section */}
+          <View style={cardStyles.userSection}>
+            <View style={cardStyles.userDivider} />
+            <View style={cardStyles.userInfo}>
+              <Text style={cardStyles.completedByLabel}>ACHIEVED BY</Text>
+              <Text style={cardStyles.userName}>{challenge.userName}</Text>
+              <View style={cardStyles.levelBadge}>
+                <Text style={cardStyles.levelText}>LEVEL {userLevel}</Text>
+              </View>
+            </View>
+            <Text style={cardStyles.dateText}>{formatDate(challenge.completedAt)}</Text>
+          </View>
+
+          {/* Bottom CTA Section */}
+          <View style={cardStyles.ctaSection}>
+            <View style={cardStyles.ctaDividerContainer}>
+              <View style={cardStyles.ctaDividerLine} />
+              <View style={cardStyles.ctaDividerDot} />
+              <View style={cardStyles.ctaDividerLine} />
+            </View>
+            <Text style={cardStyles.ctaText}>100 CHALLENGES • PROVE YOURSELF</Text>
+            <Text style={cardStyles.downloadText}>TYPE3 APP</Text>
           </View>
         </View>
       </View>
@@ -99,10 +152,11 @@ function AchievementCard({ challenge }: { challenge: ShareableChallenge }) {
   );
 }
 
-export default function ShareModal({ visible, onClose, challenge }: ShareModalProps) {
+export default function ShareModal({ visible, onClose, challenge, fullScreen = false }: ShareModalProps) {
   const viewShotRef = useRef<ViewShot>(null);
   const [isSharing, setIsSharing] = useState(false);
   const [sharingPlatform, setSharingPlatform] = useState<string | null>(null);
+  const { showAlert, showError, showSuccess } = useAlert();
 
   const captureImage = async (): Promise<string | null> => {
     if (!viewShotRef.current?.capture) return null;
@@ -119,7 +173,7 @@ export default function ShareModal({ visible, onClose, challenge }: ShareModalPr
     try {
       const { status } = await MediaLibrary.requestPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert('Permission Required', 'Please allow access to save images to your photo library.');
+        showError('Permission Required', 'Please allow access to save images to your photo library.');
         return null;
       }
 
@@ -145,36 +199,30 @@ export default function ShareModal({ visible, onClose, challenge }: ShareModalPr
     try {
       const imageUri = await captureImage();
       if (!imageUri) {
-        Alert.alert('Error', 'Failed to create share image');
+        showError('Error', 'Failed to create share image');
         return;
       }
 
-      // Save image to camera roll first (required for Instagram)
       const savedUri = await saveToMediaLibrary(imageUri);
       if (!savedUri) {
         return;
       }
 
-      // Copy message to clipboard
       await copyMessageToClipboard();
 
-      // Try to open Instagram Stories
       const instagramUrl = 'instagram-stories://share';
       const canOpen = await Linking.canOpenURL(instagramUrl);
 
       if (canOpen) {
         await Linking.openURL(instagramUrl);
-        Alert.alert(
-          'Image Saved!',
-          'Your achievement has been saved to your photos. The caption has been copied to your clipboard!',
-          [{ text: 'OK' }]
-        );
+        showSuccess('Image Saved!', 'Your achievement has been saved to your photos. The caption has been copied to your clipboard!');
       } else {
-        Alert.alert(
-          'Instagram Not Found',
-          'Your achievement has been saved to your photos. Install Instagram to share it to your Stories!',
-          [
-            { text: 'OK' },
+        showAlert({
+          title: 'Instagram Not Found',
+          message: 'Your achievement has been saved to your photos. Install Instagram to share it to your Stories!',
+          type: 'info',
+          buttons: [
+            { text: 'OK', style: 'cancel' },
             {
               text: 'Get Instagram',
               onPress: () => {
@@ -184,12 +232,12 @@ export default function ShareModal({ visible, onClose, challenge }: ShareModalPr
                 Linking.openURL(storeUrl);
               },
             },
-          ]
-        );
+          ],
+        });
       }
     } catch (error) {
       console.error('Instagram share error:', error);
-      Alert.alert('Error', 'Failed to share to Instagram Stories');
+      showError('Error', 'Failed to share to Instagram Stories');
     } finally {
       setIsSharing(false);
       setSharingPlatform(null);
@@ -204,22 +252,18 @@ export default function ShareModal({ visible, onClose, challenge }: ShareModalPr
     try {
       const imageUri = await captureImage();
       if (!imageUri) {
-        Alert.alert('Error', 'Failed to create image');
+        showError('Error', 'Failed to create image');
         return;
       }
 
       const savedUri = await saveToMediaLibrary(imageUri);
       if (savedUri) {
         await copyMessageToClipboard();
-        Alert.alert(
-          'Saved!',
-          'Your achievement has been saved to your photos. Caption copied to clipboard!',
-          [{ text: 'OK' }]
-        );
+        showSuccess('Saved!', 'Your achievement has been saved to your photos. Caption copied to clipboard!');
       }
     } catch (error) {
       console.error('Save error:', error);
-      Alert.alert('Error', 'Failed to save image');
+      showError('Error', 'Failed to save image');
     } finally {
       setIsSharing(false);
       setSharingPlatform(null);
@@ -234,7 +278,7 @@ export default function ShareModal({ visible, onClose, challenge }: ShareModalPr
     try {
       const imageUri = await captureImage();
       if (!imageUri) {
-        Alert.alert('Error', 'Failed to create share image');
+        showError('Error', 'Failed to create share image');
         return;
       }
 
@@ -247,11 +291,11 @@ export default function ShareModal({ visible, onClose, challenge }: ShareModalPr
           UTI: 'public.png',
         });
       } else {
-        Alert.alert('Error', 'Sharing is not available on this device');
+        showError('Error', 'Sharing is not available on this device');
       }
     } catch (error) {
       console.error('General share error:', error);
-      Alert.alert('Error', 'Failed to share');
+      showError('Error', 'Failed to share');
     } finally {
       setIsSharing(false);
       setSharingPlatform(null);
@@ -260,6 +304,125 @@ export default function ShareModal({ visible, onClose, challenge }: ShareModalPr
 
   if (!challenge) return null;
 
+  // Full screen celebration mode
+  if (fullScreen) {
+    return (
+      <Modal
+        visible={visible}
+        animationType="fade"
+        transparent={false}
+        onRequestClose={onClose}>
+        <View style={styles.fullScreenContainer}>
+          {/* Background */}
+          <View style={styles.fullScreenBackground} />
+
+          {/* Close Button */}
+          <Animated.View entering={FadeIn.delay(300)} style={styles.fullScreenCloseContainer}>
+            <Pressable
+              onPress={onClose}
+              style={({ pressed }) => [styles.fullScreenCloseButton, pressed && { opacity: 0.7 }]}>
+              <Icon name="x" size={24} color={Theme.colors.text.primary} strokeWidth={1.5} />
+            </Pressable>
+          </Animated.View>
+
+          {/* Title */}
+          <Animated.View entering={FadeInDown.delay(100).duration(500)} style={styles.fullScreenTitleSection}>
+            <Text style={styles.fullScreenCelebrate}>ACHIEVEMENT UNLOCKED</Text>
+            <View style={styles.fullScreenTitleUnderline} />
+          </Animated.View>
+
+          {/* Achievement Card */}
+          <Animated.View entering={FadeInUp.delay(200).duration(600)} style={styles.fullScreenCardContainer}>
+            <View style={styles.fullScreenCardWrapper}>
+              <ViewShot
+                ref={viewShotRef}
+                options={{ format: 'png', quality: 1 }}
+                style={styles.viewShot}>
+                <AchievementCard challenge={challenge} />
+              </ViewShot>
+            </View>
+          </Animated.View>
+
+          {/* Share Section */}
+          <Animated.View entering={FadeInUp.delay(400).duration(500)} style={styles.fullScreenShareSection}>
+            <Text style={styles.sharePromptText}>Share your achievement</Text>
+
+            {/* Share Buttons */}
+            <View style={styles.shareButtonsRow}>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.shareButtonLarge,
+                  pressed && { opacity: 0.8, transform: [{ scale: 0.98 }] },
+                  isSharing && sharingPlatform === 'instagram' && { opacity: 0.5 },
+                ]}
+                onPress={handleInstagramStories}
+                disabled={isSharing}>
+                {isSharing && sharingPlatform === 'instagram' ? (
+                  <ActivityIndicator color={Theme.colors.text.primary} size="small" />
+                ) : (
+                  <>
+                    <View style={styles.shareButtonIconBg}>
+                      <Icon name="instagram" size={24} color={Theme.colors.text.primary} strokeWidth={1.5} />
+                    </View>
+                    <Text style={styles.shareButtonLargeText}>Instagram</Text>
+                  </>
+                )}
+              </Pressable>
+
+              <Pressable
+                style={({ pressed }) => [
+                  styles.shareButtonLarge,
+                  pressed && { opacity: 0.8, transform: [{ scale: 0.98 }] },
+                  isSharing && sharingPlatform === 'general' && { opacity: 0.5 },
+                ]}
+                onPress={handleGeneralShare}
+                disabled={isSharing}>
+                {isSharing && sharingPlatform === 'general' ? (
+                  <ActivityIndicator color={Theme.colors.text.primary} size="small" />
+                ) : (
+                  <>
+                    <View style={styles.shareButtonIconBg}>
+                      <Icon name="share" size={24} color={Theme.colors.text.primary} strokeWidth={1.5} />
+                    </View>
+                    <Text style={styles.shareButtonLargeText}>Share</Text>
+                  </>
+                )}
+              </Pressable>
+
+              <Pressable
+                style={({ pressed }) => [
+                  styles.shareButtonLarge,
+                  pressed && { opacity: 0.8, transform: [{ scale: 0.98 }] },
+                  isSharing && sharingPlatform === 'save' && { opacity: 0.5 },
+                ]}
+                onPress={handleSaveToPhotos}
+                disabled={isSharing}>
+                {isSharing && sharingPlatform === 'save' ? (
+                  <ActivityIndicator color={Theme.colors.text.primary} size="small" />
+                ) : (
+                  <>
+                    <View style={styles.shareButtonIconBg}>
+                      <Icon name="download" size={24} color={Theme.colors.text.primary} strokeWidth={1.5} />
+                    </View>
+                    <Text style={styles.shareButtonLargeText}>Save</Text>
+                  </>
+                )}
+              </Pressable>
+            </View>
+
+            {/* Skip Button */}
+            <Pressable
+              onPress={onClose}
+              style={({ pressed }) => [styles.skipButton, pressed && { opacity: 0.6 }]}>
+              <Text style={styles.skipButtonText}>Maybe Later</Text>
+            </Pressable>
+          </Animated.View>
+        </View>
+      </Modal>
+    );
+  }
+
+  // Regular modal mode
   return (
     <Modal
       visible={visible}
@@ -357,6 +520,268 @@ export default function ShareModal({ visible, onClose, challenge }: ShareModalPr
   );
 }
 
+// Card styles for the achievement card (separate for clarity)
+const cardStyles = StyleSheet.create({
+  cardContainer: {
+    width: STORY_WIDTH,
+    height: STORY_HEIGHT,
+  },
+  cardBackground: {
+    flex: 1,
+    backgroundColor: '#000000',
+    position: 'relative',
+  },
+  // Corner accents
+  cornerTL: {
+    position: 'absolute',
+    top: 20,
+    left: 20,
+    width: 40,
+    height: 40,
+    borderTopWidth: 1,
+    borderLeftWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+  },
+  cornerTR: {
+    position: 'absolute',
+    top: 20,
+    right: 20,
+    width: 40,
+    height: 40,
+    borderTopWidth: 1,
+    borderRightWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+  },
+  cornerBL: {
+    position: 'absolute',
+    bottom: 20,
+    left: 20,
+    width: 40,
+    height: 40,
+    borderBottomWidth: 1,
+    borderLeftWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+  },
+  cornerBR: {
+    position: 'absolute',
+    bottom: 20,
+    right: 20,
+    width: 40,
+    height: 40,
+    borderBottomWidth: 1,
+    borderRightWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+  },
+  contentContainer: {
+    flex: 1,
+    paddingVertical: 48,
+    paddingHorizontal: 32,
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  // Logo section
+  logoSection: {
+    alignItems: 'center',
+  },
+  logoText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: 32,
+    color: '#FFFFFF',
+    letterSpacing: 12,
+  },
+  logoAccent: {
+    width: 40,
+    height: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.3)',
+    marginTop: 12,
+  },
+  // Verified section
+  verifiedSection: {
+    alignItems: 'center',
+    marginTop: -8,
+  },
+  verifiedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(34, 197, 94, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(34, 197, 94, 0.3)',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    gap: 8,
+  },
+  verifiedText: {
+    fontFamily: Theme.typography.fontFamily.medium,
+    fontSize: 12,
+    color: '#22c55e',
+    letterSpacing: 3,
+  },
+  // Icon section
+  iconSection: {
+    alignItems: 'center',
+    marginVertical: 8,
+  },
+  iconOuterRing: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  iconInnerRing: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  // Result section
+  resultSection: {
+    alignItems: 'center',
+    marginVertical: 8,
+  },
+  resultValue: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: 52,
+    color: '#FFFFFF',
+    letterSpacing: 2,
+    marginBottom: 12,
+  },
+  challengeNameContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+  },
+  challengeNameLine: {
+    width: 24,
+    height: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  challengeName: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: 14,
+    color: 'rgba(255, 255, 255, 0.6)',
+    letterSpacing: 4,
+    textAlign: 'center',
+  },
+  // Category section
+  categorySection: {
+    alignItems: 'center',
+  },
+  categoryBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  categoryText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: 11,
+    color: 'rgba(255, 255, 255, 0.4)',
+    letterSpacing: 3,
+  },
+  categoryDivider: {
+    width: 1,
+    height: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  difficultyText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: 11,
+    color: 'rgba(255, 255, 255, 0.4)',
+    letterSpacing: 3,
+  },
+  // User section
+  userSection: {
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  userDivider: {
+    width: 1,
+    height: 32,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    marginBottom: 20,
+  },
+  userInfo: {
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  completedByLabel: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: 10,
+    color: 'rgba(255, 255, 255, 0.3)',
+    letterSpacing: 4,
+    marginBottom: 8,
+  },
+  userName: {
+    fontFamily: Theme.typography.fontFamily.regular,
+    fontSize: 22,
+    color: '#FFFFFF',
+    letterSpacing: 2,
+    marginBottom: 10,
+  },
+  levelBadge: {
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+    paddingVertical: 4,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+  },
+  levelText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: 10,
+    color: 'rgba(255, 255, 255, 0.5)',
+    letterSpacing: 2,
+  },
+  dateText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: 11,
+    color: 'rgba(255, 255, 255, 0.25)',
+    letterSpacing: 2,
+  },
+  // CTA section
+  ctaSection: {
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  ctaDividerContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 16,
+  },
+  ctaDividerLine: {
+    width: 40,
+    height: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  ctaDividerDot: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  ctaText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: 10,
+    color: 'rgba(255, 255, 255, 0.3)',
+    letterSpacing: 3,
+    marginBottom: 6,
+  },
+  downloadText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: 13,
+    color: 'rgba(255, 255, 255, 0.5)',
+    letterSpacing: 6,
+  },
+});
+
+// Modal styles
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
@@ -407,8 +832,8 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   previewWrapper: {
-    transform: [{ scale: 0.45 }],
-    marginVertical: -STORY_HEIGHT * 0.275,
+    transform: [{ scale: 0.42 }],
+    marginVertical: -STORY_HEIGHT * 0.29,
   },
   viewShot: {
     borderRadius: 12,
@@ -443,123 +868,105 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
 
-  // Achievement Card Styles (9:16 ratio for Instagram stories)
-  cardContainer: {
-    width: STORY_WIDTH,
-    height: STORY_HEIGHT,
-  },
-  cardBackground: {
+  // Full screen styles
+  fullScreenContainer: {
     flex: 1,
-    backgroundColor: '#000000',
+    backgroundColor: Theme.colors.background,
   },
-  cardBorder: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
-    margin: 16,
-    justifyContent: 'space-between',
-    paddingVertical: 40,
-    paddingHorizontal: 24,
+  fullScreenBackground: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: Theme.colors.background,
   },
-  logoSection: {
-    alignItems: 'center',
+  fullScreenCloseContainer: {
+    position: 'absolute',
+    top: 60,
+    right: 24,
+    zIndex: 10,
   },
-  logoText: {
-    fontFamily: Theme.typography.fontFamily.light,
-    fontSize: 48,
-    color: '#FFFFFF',
-    letterSpacing: 12,
-  },
-  logoUnderline: {
-    width: 60,
-    height: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.3)',
-    marginTop: 16,
-  },
-  challengeSection: {
-    alignItems: 'center',
-    flex: 1,
+  fullScreenCloseButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: Theme.colors.card,
     justifyContent: 'center',
-  },
-  completedBadge: {
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
-    paddingVertical: 8,
-    paddingHorizontal: 20,
-    borderRadius: 20,
-    marginBottom: 32,
-  },
-  completedText: {
-    fontFamily: Theme.typography.fontFamily.light,
-    fontSize: 12,
-    color: 'rgba(255, 255, 255, 0.6)',
-    letterSpacing: 4,
-  },
-  challengeName: {
-    fontFamily: Theme.typography.fontFamily.light,
-    fontSize: 56,
-    color: '#FFFFFF',
-    textAlign: 'center',
-    letterSpacing: 2,
-    marginBottom: 8,
-  },
-  challengeSubtitle: {
-    fontFamily: Theme.typography.fontFamily.light,
-    fontSize: 18,
-    color: 'rgba(255, 255, 255, 0.5)',
-    textAlign: 'center',
-    letterSpacing: 6,
-    marginBottom: 40,
-  },
-  dividerLine: {
-    width: 40,
-    height: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    marginBottom: 40,
-  },
-  userSection: {
     alignItems: 'center',
-    marginBottom: 16,
+    ...Theme.borders.thin,
   },
-  completedByLabel: {
-    fontFamily: Theme.typography.fontFamily.light,
-    fontSize: 10,
-    color: 'rgba(255, 255, 255, 0.4)',
-    letterSpacing: 4,
-    marginBottom: 8,
-  },
-  userName: {
-    fontFamily: Theme.typography.fontFamily.regular,
-    fontSize: 24,
-    color: '#FFFFFF',
-    letterSpacing: 2,
-  },
-  dateText: {
-    fontFamily: Theme.typography.fontFamily.light,
-    fontSize: 14,
-    color: 'rgba(255, 255, 255, 0.3)',
-    letterSpacing: 2,
-  },
-  ctaSection: {
+  fullScreenTitleSection: {
     alignItems: 'center',
-  },
-  ctaDivider: {
-    width: 40,
-    height: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    paddingTop: 80,
     marginBottom: 24,
   },
-  ctaText: {
+  fullScreenCelebrate: {
     fontFamily: Theme.typography.fontFamily.light,
-    fontSize: 14,
-    color: 'rgba(255, 255, 255, 0.6)',
-    letterSpacing: 6,
-    marginBottom: 8,
+    fontSize: Theme.typography.size.lg,
+    color: Theme.colors.text.primary,
+    letterSpacing: Theme.typography.tracking.widest,
   },
-  tagline: {
+  fullScreenTitleUnderline: {
+    width: 48,
+    height: 1,
+    backgroundColor: Theme.colors.success,
+    marginTop: 12,
+  },
+  fullScreenCardContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: -40,
+  },
+  fullScreenCardWrapper: {
+    transform: [{ scale: 0.52 }],
+  },
+  fullScreenShareSection: {
+    paddingHorizontal: 24,
+    paddingBottom: 48,
+    alignItems: 'center',
+  },
+  sharePromptText: {
     fontFamily: Theme.typography.fontFamily.light,
-    fontSize: 12,
-    color: 'rgba(255, 255, 255, 0.3)',
-    letterSpacing: 2,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.secondary,
+    letterSpacing: Theme.typography.tracking.wide,
+    marginBottom: 20,
+  },
+  shareButtonsRow: {
+    flexDirection: 'row',
+    gap: 16,
+    marginBottom: 24,
+  },
+  shareButtonLarge: {
+    flex: 1,
+    alignItems: 'center',
+    backgroundColor: Theme.colors.card,
+    paddingVertical: 20,
+    borderRadius: Theme.radius.lg,
+    gap: 10,
+    ...Theme.borders.thin,
+  },
+  shareButtonIconBg: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: Theme.colors.cardElevated,
+    justifyContent: 'center',
+    alignItems: 'center',
+    ...Theme.borders.thin,
+  },
+  shareButtonLargeText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.secondary,
+    letterSpacing: Theme.typography.tracking.wide,
+  },
+  skipButton: {
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+  },
+  skipButtonText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.muted,
+    letterSpacing: Theme.typography.tracking.wide,
   },
 });

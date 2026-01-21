@@ -8,7 +8,6 @@ import {
   Text,
   View,
   ScrollView,
-  Alert,
   ActivityIndicator,
   TextInput,
   Modal,
@@ -24,12 +23,17 @@ import Animated, { FadeInDown, FadeIn } from 'react-native-reanimated';
 import { Theme } from '@/constants/theme';
 import { Icon, getIconFromEmoji } from '@/components/Icon';
 import { useAuth } from '@/context/AuthContext';
+import { useAlert } from '@/context/AlertContext';
 import {
   subscribeToAllPendingSubmissions,
   approveSubmission,
   rejectSubmission,
   getUserDisplayName,
   syncUserProgressions,
+  syncUserCompletedChallenges,
+  syncAllUsersCompletedChallenges,
+  searchUsersByName,
+  removeAllDuplicateSubmissions,
   ADMIN_EMAIL,
 } from '@/services/firestore';
 import { Submission } from '@/types/firebase';
@@ -42,6 +46,7 @@ interface SubmissionWithUser extends Submission {
 
 export default function AdminScreen() {
   const { user, loading } = useAuth();
+  const { showAlert, showError, showSuccess, showInfo, showConfirm } = useAlert();
   const [submissions, setSubmissions] = useState<SubmissionWithUser[]>([]);
   const [loadingSubmissions, setLoadingSubmissions] = useState(true);
   const [processingId, setProcessingId] = useState<string | null>(null);
@@ -51,6 +56,13 @@ export default function AdminScreen() {
   const [rejectingSubmission, setRejectingSubmission] = useState<SubmissionWithUser | null>(null);
   const [syncUserId, setSyncUserId] = useState('');
   const [syncingProgressions, setSyncingProgressions] = useState(false);
+  const [syncStatsUserId, setSyncStatsUserId] = useState('');
+  const [syncingStats, setSyncingStats] = useState(false);
+  const [userSearchQuery, setUserSearchQuery] = useState('');
+  const [userSearchResults, setUserSearchResults] = useState<Array<{ id: string; displayName: string; completedChallenges: number }>>([]);
+  const [searchingUsers, setSearchingUsers] = useState(false);
+  const [syncingAllUsers, setSyncingAllUsers] = useState(false);
+  const [removingDuplicates, setRemovingDuplicates] = useState(false);
 
   const isAdmin = user?.email === ADMIN_EMAIL;
 
@@ -89,28 +101,22 @@ export default function AdminScreen() {
   const handleApprove = async (submission: SubmissionWithUser) => {
     if (!user) return;
 
-    Alert.alert(
+    showConfirm(
       'Approve Submission',
       `Approve ${submission.userName}'s ${submission.challengeName} submission?\n\nResult: ${submission.resultValue}`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Approve',
-          style: 'default',
-          onPress: async () => {
-            setProcessingId(submission.id);
-            try {
-              await approveSubmission(submission.id, user.uid);
-              Alert.alert('Success', 'Submission approved!');
-            } catch (error: any) {
-              Alert.alert('Error', error.message || 'Failed to approve submission');
-            } finally {
-              setProcessingId(null);
-              setSelectedSubmission(null);
-            }
-          },
-        },
-      ]
+      async () => {
+        setProcessingId(submission.id);
+        try {
+          await approveSubmission(submission.id, user.uid);
+          showSuccess('Success', 'Submission approved!');
+        } catch (error: any) {
+          showError('Error', error.message || 'Failed to approve submission');
+        } finally {
+          setProcessingId(null);
+          setSelectedSubmission(null);
+        }
+      },
+      { confirmText: 'Approve' }
     );
   };
 
@@ -136,9 +142,9 @@ export default function AdminScreen() {
         user.uid,
         rejectionReason.trim() || undefined
       );
-      Alert.alert('Rejected', 'Submission has been rejected.');
+      showInfo('Rejected', 'Submission has been rejected.');
     } catch (error: any) {
-      Alert.alert('Error', error.message || 'Failed to reject submission');
+      showError('Error', error.message || 'Failed to reject submission');
     } finally {
       setProcessingId(null);
       setSelectedSubmission(null);
@@ -150,7 +156,7 @@ export default function AdminScreen() {
     const targetUserId = userIdOverride || syncUserId.trim();
 
     if (!targetUserId) {
-      Alert.alert('Error', 'Please enter a user ID');
+      showError('Error', 'Please enter a user ID');
       return;
     }
 
@@ -159,16 +165,102 @@ export default function AdminScreen() {
     try {
       const count = await syncUserProgressions(targetUserId);
       if (count > 0) {
-        Alert.alert('Success', `Synced ${count} missing progression${count > 1 ? 's' : ''} for user.`);
+        showSuccess('Success', `Synced ${count} missing progression${count > 1 ? 's' : ''} for user.`);
       } else {
-        Alert.alert('Complete', 'No missing progressions found. User is up to date.');
+        showSuccess('Complete', 'No missing progressions found. User is up to date.');
       }
       setSyncUserId('');
     } catch (error: any) {
-      Alert.alert('Error', error.message || 'Failed to sync progressions');
+      showError('Error', error.message || 'Failed to sync progressions');
     } finally {
       setSyncingProgressions(false);
     }
+  };
+
+  const handleSyncStats = async () => {
+    const targetUserId = syncStatsUserId.trim();
+
+    if (!targetUserId) {
+      showError('Error', 'Please enter a user ID');
+      return;
+    }
+
+    setSyncingStats(true);
+
+    try {
+      const count = await syncUserCompletedChallenges(targetUserId);
+      showSuccess('Success', `User's completed challenges count updated to ${count}.`);
+      setSyncStatsUserId('');
+    } catch (error: any) {
+      showError('Error', error.message || 'Failed to sync user stats');
+    } finally {
+      setSyncingStats(false);
+    }
+  };
+
+  const handleUserSearch = async () => {
+    const query = userSearchQuery.trim();
+    if (!query) {
+      showError('Error', 'Please enter a name to search');
+      return;
+    }
+
+    setSearchingUsers(true);
+    try {
+      const results = await searchUsersByName(query);
+      setUserSearchResults(results);
+      if (results.length === 0) {
+        showInfo('No Results', `No users found matching "${query}"`);
+      }
+    } catch (error: any) {
+      showError('Error', error.message || 'Failed to search users');
+    } finally {
+      setSearchingUsers(false);
+    }
+  };
+
+  const handleSelectUser = (userId: string) => {
+    setSyncStatsUserId(userId);
+    setUserSearchResults([]);
+    setUserSearchQuery('');
+  };
+
+  const handleSyncAllUsers = async () => {
+    showConfirm(
+      'Sync All Users',
+      'This will check and fix the completed challenges count for ALL users. Continue?',
+      async () => {
+        setSyncingAllUsers(true);
+        try {
+          const result = await syncAllUsersCompletedChallenges();
+          showSuccess('Sync Complete', `Fixed ${result.synced} out of ${result.total} users.`);
+        } catch (error: any) {
+          showError('Error', error.message || 'Failed to sync all users');
+        } finally {
+          setSyncingAllUsers(false);
+        }
+      },
+      { confirmText: 'Sync All' }
+    );
+  };
+
+  const handleRemoveDuplicates = async () => {
+    showConfirm(
+      'Remove Duplicates',
+      'This will find and remove duplicate approved submissions for ALL users (keeps the earliest submission for each challenge). Continue?',
+      async () => {
+        setRemovingDuplicates(true);
+        try {
+          const result = await removeAllDuplicateSubmissions();
+          showSuccess('Duplicates Removed', `Removed ${result.duplicatesRemoved} duplicate submissions from ${result.usersFixed} users.`);
+        } catch (error: any) {
+          showError('Error', error.message || 'Failed to remove duplicates');
+        } finally {
+          setRemovingDuplicates(false);
+        }
+      },
+      { confirmText: 'Remove Duplicates', destructive: true }
+    );
   };
 
   const formatDate = (timestamp: any) => {
@@ -383,6 +475,160 @@ export default function AdminScreen() {
                   )}
                 </Pressable>
               </View>
+            </View>
+          </Animated.View>
+
+          {/* Sync User Stats Tool */}
+          <Animated.View entering={FadeInDown.delay(350).duration(400)} style={styles.toolCard}>
+            <View style={styles.toolHeader}>
+              <Icon name="bar-chart" size={20} color={Theme.colors.warning} strokeWidth={1.5} />
+              <Text style={styles.toolTitle}>Sync User Stats</Text>
+            </View>
+            <Text style={styles.toolDescription}>
+              Fix user's completed challenges count if it's showing incorrectly (e.g., showing 0 when they have approved submissions).
+            </Text>
+            <View style={styles.toolContent}>
+              {/* User Search */}
+              <Text style={styles.toolSubLabel}>Search user by name:</Text>
+              <View style={styles.toolInputRow}>
+                <TextInput
+                  style={styles.toolInput}
+                  placeholder="Enter name (e.g., Zac)"
+                  placeholderTextColor={Theme.colors.text.muted}
+                  value={userSearchQuery}
+                  onChangeText={setUserSearchQuery}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  onSubmitEditing={handleUserSearch}
+                />
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.toolButton,
+                    pressed && { opacity: 0.8 },
+                    searchingUsers && { opacity: 0.5 },
+                  ]}
+                  onPress={handleUserSearch}
+                  disabled={searchingUsers}>
+                  {searchingUsers ? (
+                    <ActivityIndicator size="small" color={Theme.colors.text.inverse} />
+                  ) : (
+                    <Icon name="search" size={18} color={Theme.colors.text.inverse} strokeWidth={1.5} />
+                  )}
+                </Pressable>
+              </View>
+
+              {/* Search Results */}
+              {userSearchResults.length > 0 && (
+                <View style={styles.searchResults}>
+                  {userSearchResults.map((result) => (
+                    <Pressable
+                      key={result.id}
+                      style={({ pressed }) => [
+                        styles.searchResultItem,
+                        pressed && { opacity: 0.7, backgroundColor: Theme.colors.cardElevated },
+                      ]}
+                      onPress={() => handleSelectUser(result.id)}>
+                      <View style={styles.searchResultInfo}>
+                        <Text style={styles.searchResultName}>{result.displayName}</Text>
+                        <Text style={styles.searchResultStats}>
+                          {result.completedChallenges} completed (stored)
+                        </Text>
+                      </View>
+                      <Text style={styles.searchResultId} numberOfLines={1}>
+                        {result.id.substring(0, 12)}...
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+
+              <View style={styles.toolDivider}>
+                <View style={styles.toolDividerLine} />
+                <Text style={styles.toolDividerText}>OR</Text>
+                <View style={styles.toolDividerLine} />
+              </View>
+
+              <Text style={styles.toolSubLabel}>Enter user ID directly:</Text>
+              <View style={styles.toolInputRow}>
+                <TextInput
+                  style={styles.toolInput}
+                  placeholder="Enter User ID"
+                  placeholderTextColor={Theme.colors.text.muted}
+                  value={syncStatsUserId}
+                  onChangeText={setSyncStatsUserId}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.toolButton,
+                    { backgroundColor: Theme.colors.warning },
+                    pressed && { opacity: 0.8 },
+                    syncingStats && { opacity: 0.5 },
+                  ]}
+                  onPress={handleSyncStats}
+                  disabled={syncingStats}>
+                  {syncingStats ? (
+                    <ActivityIndicator size="small" color={Theme.colors.text.inverse} />
+                  ) : (
+                    <Text style={styles.toolButtonText}>Fix Stats</Text>
+                  )}
+                </Pressable>
+              </View>
+
+              <View style={styles.toolDivider}>
+                <View style={styles.toolDividerLine} />
+                <Text style={styles.toolDividerText}>OR</Text>
+                <View style={styles.toolDividerLine} />
+              </View>
+
+              <Pressable
+                style={({ pressed }) => [
+                  styles.syncAllButton,
+                  pressed && { opacity: 0.8 },
+                  syncingAllUsers && { opacity: 0.5 },
+                ]}
+                onPress={handleSyncAllUsers}
+                disabled={syncingAllUsers}>
+                {syncingAllUsers ? (
+                  <ActivityIndicator size="small" color={Theme.colors.text.inverse} />
+                ) : (
+                  <>
+                    <Icon name="users" size={18} color={Theme.colors.text.inverse} strokeWidth={1.5} />
+                    <Text style={styles.syncAllButtonText}>Sync All Users</Text>
+                  </>
+                )}
+              </Pressable>
+            </View>
+          </Animated.View>
+
+          {/* Remove Duplicates Tool */}
+          <Animated.View entering={FadeInDown.delay(400).duration(400)} style={styles.toolCard}>
+            <View style={styles.toolHeader}>
+              <Icon name="trash-2" size={20} color={Theme.colors.error} strokeWidth={1.5} />
+              <Text style={styles.toolTitle}>Remove Duplicates</Text>
+            </View>
+            <Text style={styles.toolDescription}>
+              Find and remove duplicate approved submissions (e.g., two "10K Finisher" for the same user). Keeps the earliest submission.
+            </Text>
+            <View style={styles.toolContent}>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.syncAllButton,
+                  pressed && { opacity: 0.8 },
+                  removingDuplicates && { opacity: 0.5 },
+                ]}
+                onPress={handleRemoveDuplicates}
+                disabled={removingDuplicates}>
+                {removingDuplicates ? (
+                  <ActivityIndicator size="small" color={Theme.colors.text.inverse} />
+                ) : (
+                  <>
+                    <Icon name="trash-2" size={18} color={Theme.colors.text.inverse} strokeWidth={1.5} />
+                    <Text style={styles.syncAllButtonText}>Remove All Duplicates</Text>
+                  </>
+                )}
+              </Pressable>
             </View>
           </Animated.View>
 
@@ -1070,5 +1316,57 @@ const styles = StyleSheet.create({
     fontSize: Theme.typography.size.sm,
     color: Theme.colors.text.secondary,
     marginBottom: 10,
+  },
+  searchResults: {
+    marginTop: 12,
+    marginBottom: 16,
+    borderRadius: Theme.radius.md,
+    overflow: 'hidden',
+    ...Theme.borders.thin,
+  },
+  searchResultItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 14,
+    backgroundColor: Theme.colors.card,
+    borderBottomWidth: 1,
+    borderBottomColor: Theme.colors.border,
+  },
+  searchResultInfo: {
+    flex: 1,
+  },
+  searchResultName: {
+    fontFamily: Theme.typography.fontFamily.regular,
+    fontSize: Theme.typography.size.base,
+    color: Theme.colors.text.primary,
+    marginBottom: 2,
+  },
+  searchResultStats: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.warning,
+  },
+  searchResultId: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    marginLeft: 12,
+  },
+  syncAllButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Theme.colors.error,
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    borderRadius: Theme.radius.md,
+    gap: 10,
+  },
+  syncAllButtonText: {
+    fontFamily: Theme.typography.fontFamily.regular,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.inverse,
+    letterSpacing: Theme.typography.tracking.wide,
   },
 });

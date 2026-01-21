@@ -67,7 +67,7 @@ export async function createUserProfile(
   };
 }
 
-// Get user profile by ID
+// Get user profile by ID (also syncs completedChallenges count for consistency)
 export async function getUserProfile(userId: string): Promise<UserProfile | null> {
   const userDoc = doc(usersCollection, userId);
   const snapshot = await getDoc(userDoc);
@@ -76,9 +76,28 @@ export async function getUserProfile(userId: string): Promise<UserProfile | null
     return null;
   }
 
+  const data = snapshot.data();
+
+  // Auto-sync: Count actual approved submissions
+  const approvedQuery = query(
+    submissionsCollection,
+    where('userId', '==', userId),
+    where('status', '==', 'approved')
+  );
+  const approvedSnapshot = await getDocs(approvedQuery);
+  const actualCount = approvedSnapshot.size;
+
+  // If counts don't match, update the stored count
+  if (data.completedChallenges !== actualCount) {
+    await updateDoc(userDoc, {
+      completedChallenges: actualCount,
+    });
+    data.completedChallenges = actualCount;
+  }
+
   return {
     id: snapshot.id,
-    ...snapshot.data(),
+    ...data,
   } as UserProfile;
 }
 
@@ -103,6 +122,150 @@ export async function incrementUserStats(userId: string): Promise<void> {
   });
 }
 
+// Search users by display name (case-insensitive partial match)
+export async function searchUsersByName(searchTerm: string): Promise<Array<{ id: string; displayName: string; completedChallenges: number }>> {
+  const snapshot = await getDocs(usersCollection);
+  const searchLower = searchTerm.toLowerCase();
+
+  return snapshot.docs
+    .map((doc) => {
+      const data = doc.data();
+      return {
+        id: doc.id,
+        displayName: data.displayName || 'Unknown',
+        completedChallenges: data.completedChallenges || 0,
+      };
+    })
+    .filter((user) => user.displayName.toLowerCase().includes(searchLower));
+}
+
+// Sync user's completedChallenges count with actual approved submissions
+// Useful for fixing discrepancies
+export async function syncUserCompletedChallenges(userId: string): Promise<number> {
+  // Count all approved submissions for this user
+  const q = query(
+    submissionsCollection,
+    where('userId', '==', userId),
+    where('status', '==', 'approved')
+  );
+
+  const snapshot = await getDocs(q);
+  const actualCount = snapshot.size;
+
+  // Update the user's completedChallenges to match
+  const userDoc = doc(usersCollection, userId);
+  await updateDoc(userDoc, {
+    completedChallenges: actualCount,
+    lastActiveAt: serverTimestamp(),
+  });
+
+  return actualCount;
+}
+
+// Remove duplicate approved submissions for a user (keeps the earliest one)
+export async function removeDuplicateSubmissions(userId: string): Promise<number> {
+  const q = query(
+    submissionsCollection,
+    where('userId', '==', userId),
+    where('status', '==', 'approved')
+  );
+
+  const snapshot = await getDocs(q);
+
+  // Group by challengeId
+  const challengeSubmissions: Record<string, Array<{ id: string; createdAt: any }>> = {};
+
+  snapshot.docs.forEach((doc) => {
+    const data = doc.data();
+    const challengeId = data.challengeId;
+
+    if (!challengeSubmissions[challengeId]) {
+      challengeSubmissions[challengeId] = [];
+    }
+
+    challengeSubmissions[challengeId].push({
+      id: doc.id,
+      createdAt: data.createdAt?.toMillis?.() || data.reviewedAt?.toMillis?.() || 0,
+    });
+  });
+
+  // Find duplicates and delete them (keep the earliest)
+  const batch = writeBatch(db);
+  let deletedCount = 0;
+
+  for (const challengeId in challengeSubmissions) {
+    const submissions = challengeSubmissions[challengeId];
+
+    if (submissions.length > 1) {
+      // Sort by createdAt ascending (earliest first)
+      submissions.sort((a, b) => a.createdAt - b.createdAt);
+
+      // Delete all except the first (earliest)
+      for (let i = 1; i < submissions.length; i++) {
+        batch.delete(doc(submissionsCollection, submissions[i].id));
+        deletedCount++;
+      }
+    }
+  }
+
+  if (deletedCount > 0) {
+    await batch.commit();
+
+    // Sync the user's completed challenges count
+    await syncUserCompletedChallenges(userId);
+  }
+
+  return deletedCount;
+}
+
+// Remove duplicates for ALL users (admin function)
+export async function removeAllDuplicateSubmissions(): Promise<{ usersFixed: number; duplicatesRemoved: number }> {
+  const usersSnapshot = await getDocs(usersCollection);
+  let totalDuplicates = 0;
+  let usersFixed = 0;
+
+  for (const userDoc of usersSnapshot.docs) {
+    const removed = await removeDuplicateSubmissions(userDoc.id);
+    if (removed > 0) {
+      totalDuplicates += removed;
+      usersFixed++;
+    }
+  }
+
+  return { usersFixed, duplicatesRemoved: totalDuplicates };
+}
+
+// Sync ALL users' completedChallenges counts (admin function)
+export async function syncAllUsersCompletedChallenges(): Promise<{ synced: number; total: number }> {
+  // Get all users
+  const usersSnapshot = await getDocs(usersCollection);
+  let syncedCount = 0;
+
+  for (const userDoc of usersSnapshot.docs) {
+    const userId = userDoc.id;
+    const userData = userDoc.data();
+
+    // Count actual approved submissions
+    const approvedQuery = query(
+      submissionsCollection,
+      where('userId', '==', userId),
+      where('status', '==', 'approved')
+    );
+    const approvedSnapshot = await getDocs(approvedQuery);
+    const actualCount = approvedSnapshot.size;
+
+    // Update if different
+    if (userData.completedChallenges !== actualCount) {
+      await updateDoc(doc(usersCollection, userId), {
+        completedChallenges: actualCount,
+      });
+      syncedCount++;
+    }
+  }
+
+  return { synced: syncedCount, total: usersSnapshot.size };
+}
+
 // Update user's push notification token
 export async function updatePushToken(
   userId: string,
@@ -123,9 +286,36 @@ export async function updatePushToken(
 export async function createSubmission(
   data: CreateSubmissionInput
 ): Promise<Submission> {
+  // Check if user already has an approved submission for this challenge
+  const existingApprovedQuery = query(
+    submissionsCollection,
+    where('userId', '==', data.userId),
+    where('challengeId', '==', data.challengeId),
+    where('status', '==', 'approved')
+  );
+  const existingApproved = await getDocs(existingApprovedQuery);
+
+  if (!existingApproved.empty) {
+    throw new Error('You have already completed this challenge');
+  }
+
+  // Check if user already has a pending submission for this challenge
+  const existingPendingQuery = query(
+    submissionsCollection,
+    where('userId', '==', data.userId),
+    where('challengeId', '==', data.challengeId),
+    where('status', '==', 'pending')
+  );
+  const existingPending = await getDocs(existingPendingQuery);
+
+  if (!existingPending.empty) {
+    throw new Error('You already have a pending submission for this challenge');
+  }
+
   const submissionData = {
     ...data,
     status: 'pending' as const,
+    isPublic: true, // Default to public, user can change later
     createdAt: serverTimestamp(),
   };
 
@@ -141,7 +331,7 @@ export async function createSubmission(
 // Get submissions for a user
 export async function getUserSubmissions(
   userId: string,
-  limitCount: number = 20
+  limitCount: number = 100
 ): Promise<Submission[]> {
   const q = query(
     submissionsCollection,
@@ -217,6 +407,27 @@ export function subscribeToCompletedChallenges(
   });
 }
 
+// Subscribe to user's completed challenges with full submission data (for sharing)
+export function subscribeToCompletedChallengesWithData(
+  userId: string,
+  callback: (completedChallenges: Map<string, Submission>) => void
+): () => void {
+  const q = query(
+    submissionsCollection,
+    where('userId', '==', userId),
+    where('status', '==', 'approved')
+  );
+
+  return onSnapshot(q, (snapshot) => {
+    const completedMap = new Map<string, Submission>();
+    snapshot.docs.forEach((doc) => {
+      const data = { id: doc.id, ...doc.data() } as Submission;
+      completedMap.set(data.challengeId, data);
+    });
+    callback(completedMap);
+  });
+}
+
 // Approve a submission and update user stats (atomic transaction)
 // Also auto-completes easier challenges in the same progression
 export async function approveSubmission(
@@ -236,17 +447,19 @@ export async function approveSubmission(
   const autoCompleteChallengeIds = getAutoCompleteChallenges(submission.challengeId);
 
   // Get existing approved submissions for this user to avoid duplicates
-  let existingApprovedChallengeIds: Set<string> = new Set();
-  if (autoCompleteChallengeIds.length > 0) {
-    const approvedQuery = query(
-      submissionsCollection,
-      where('userId', '==', submission.userId),
-      where('status', '==', 'approved')
-    );
-    const approvedSnapshot = await getDocs(approvedQuery);
-    existingApprovedChallengeIds = new Set(
-      approvedSnapshot.docs.map((doc) => (doc.data() as Submission).challengeId)
-    );
+  const approvedQuery = query(
+    submissionsCollection,
+    where('userId', '==', submission.userId),
+    where('status', '==', 'approved')
+  );
+  const approvedSnapshot = await getDocs(approvedQuery);
+  const existingApprovedChallengeIds = new Set(
+    approvedSnapshot.docs.map((doc) => (doc.data() as Submission).challengeId)
+  );
+
+  // Check if this challenge is already approved (prevent duplicates)
+  if (existingApprovedChallengeIds.has(submission.challengeId)) {
+    throw new Error('This challenge has already been approved for this user');
   }
 
   // Filter to only challenges not already completed
@@ -275,6 +488,7 @@ export async function approveSubmission(
     // Update submission status
     transaction.update(submissionRef, {
       status: 'approved',
+      isPublic: true, // Default to public when approved
       reviewedAt: serverTimestamp(),
       reviewedBy: reviewerId || null,
     });
@@ -299,9 +513,13 @@ export async function approveSubmission(
         userId: currentSubmission.userId,
         challengeId: challengeId,
         challengeName: challenge.name,
+        challengeIcon: challenge.icon,
         videoUrl: null,
+        proofType: challenge.proofType || 'video',
+        resultValue: `Via ${parentChallengeName}`,
         notes: `Auto-completed via ${parentChallengeName}`,
         status: 'approved',
+        isPublic: true, // Make auto-completed submissions public
         createdAt: serverTimestamp(),
         reviewedAt: serverTimestamp(),
         reviewedBy: 'system',
@@ -309,6 +527,44 @@ export async function approveSubmission(
       });
     }
   });
+}
+
+// Get public approved submissions for a user (for profile viewing)
+export async function getPublicSubmissions(userId: string): Promise<Submission[]> {
+  // First try to get all approved submissions for the user
+  // Then filter for public ones client-side (more reliable than compound query)
+  const q = query(
+    submissionsCollection,
+    where('userId', '==', userId),
+    where('status', '==', 'approved')
+  );
+
+  const snapshot = await getDocs(q);
+
+  const submissions = snapshot.docs
+    .map((doc) => ({
+      id: doc.id,
+      ...doc.data(),
+    })) as Submission[];
+
+  // Filter for public submissions (default to public if isPublic is undefined)
+  // Sort by reviewedAt or createdAt descending
+  return submissions
+    .filter((s) => s.isPublic !== false)
+    .sort((a, b) => {
+      const dateA = a.reviewedAt?.toMillis?.() || a.createdAt?.toMillis?.() || 0;
+      const dateB = b.reviewedAt?.toMillis?.() || b.createdAt?.toMillis?.() || 0;
+      return dateB - dateA;
+    });
+}
+
+// Toggle submission visibility (public/private)
+export async function toggleSubmissionVisibility(
+  submissionId: string,
+  isPublic: boolean
+): Promise<void> {
+  const submissionRef = doc(submissionsCollection, submissionId);
+  await updateDoc(submissionRef, { isPublic });
 }
 
 // Subscribe to submission approvals
@@ -409,12 +665,30 @@ export async function rejectSubmission(
 ): Promise<void> {
   const submissionRef = doc(submissionsCollection, submissionId);
 
+  // Get the submission to check if it was previously approved
+  const submissionSnapshot = await getDoc(submissionRef);
+  if (!submissionSnapshot.exists()) {
+    throw new Error('Submission not found');
+  }
+
+  const submission = submissionSnapshot.data() as Submission;
+  const wasApproved = submission.status === 'approved';
+
   await updateDoc(submissionRef, {
     status: 'rejected',
     reviewedAt: serverTimestamp(),
     reviewedBy: reviewerId,
     rejectionReason: rejectionReason || 'Submission did not meet requirements',
   });
+
+  // If the submission was previously approved, decrement the user's count
+  if (wasApproved) {
+    const userRef = doc(usersCollection, submission.userId);
+    await updateDoc(userRef, {
+      completedChallenges: increment(-1),
+      lastActiveAt: serverTimestamp(),
+    });
+  }
 }
 
 // Get user display name by ID (for admin view)
@@ -570,6 +844,7 @@ export function subscribeToLeaderboard(
           id: doc.id,
           displayName: data.displayName || 'Unknown',
           avatar: data.avatar || '💪',
+          photoURL: data.photoURL || undefined,
           completedChallenges: data.completedChallenges || 0,
           streak: data.streak || 0,
           rank: index + 1,

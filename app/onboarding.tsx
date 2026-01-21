@@ -37,13 +37,13 @@ const slides: Slide[] = [
     icon: 'target',
     title: 'TYPE3',
     subtitle: 'WELCOME',
-    description: 'The ultimate fitness challenge platform for those who demand more.',
+    description: 'The ultimate fitness challenge.',
   },
   {
     id: '2',
     icon: 'trophy',
     title: '100 CHALLENGES',
-    description: 'From beginner to elite. Strength, endurance, calisthenics, and more. Complete them all.',
+    description: 'From beginner to elite. Strength, endurance, calisthenics, and more.\n\nNo one has ever completed them all.',
   },
   {
     id: '3',

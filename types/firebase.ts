@@ -11,6 +11,8 @@ export interface UserProfile {
   photoURL?: string; // Profile picture URL from Firebase Storage
   pushToken?: string; // Expo push notification token
   instagramHandle?: string; // Instagram username
+  height?: string; // User's height (e.g., "5'10\"" or "178 cm")
+  weight?: string; // User's weight (e.g., "175 lbs" or "79 kg")
   createdAt: Timestamp;
   completedChallenges: number;
   streak: number;
@@ -35,6 +37,7 @@ export interface Submission {
   resultValue: string; // "315 lbs" or "19:45"
   notes: string;
   status: SubmissionStatus;
+  isPublic: boolean; // Whether the submission video is publicly viewable (default true for approved)
   createdAt: Timestamp;
   reviewedAt?: Timestamp;
   reviewedBy?: string;
@@ -47,6 +50,7 @@ export interface LeaderboardEntry {
   id: string;
   displayName: string;
   avatar: string;
+  photoURL?: string; // Profile picture URL
   completedChallenges: number;
   rank: number;
   streak: number;
@@ -78,6 +82,8 @@ export interface UpdateUserProfileInput {
   photoURL?: string;
   pushToken?: string;
   instagramHandle?: string;
+  height?: string;
+  weight?: string;
   completedChallenges?: number;
   streak?: number;
 }

@@ -35,15 +35,25 @@ service cloud.firestore {
     // Submissions collection
     match /submissions/{submissionId} {
       // Users can read their own submissions, admins can read all
-      allow read: if isAuthenticated() &&
-        (resource.data.userId == request.auth.uid || isAdmin());
+      // Anyone can read public approved submissions (for viewing other profiles)
+      allow read: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid ||
+        isAdmin() ||
+        (resource.data.status == 'approved' && resource.data.isPublic == true)
+      );
 
       // Users can create submissions for themselves
       allow create: if isAuthenticated() &&
         request.resource.data.userId == request.auth.uid;
 
-      // Only admins can update submissions (approve/reject)
-      allow update: if isAdmin();
+      // Admins can update any field
+      // Users can only update isPublic on their own approved submissions
+      allow update: if isAdmin() || (
+        isAuthenticated() &&
+        resource.data.userId == request.auth.uid &&
+        resource.data.status == 'approved' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isPublic'])
+      );
 
       // Users can delete their own pending submissions, admins can delete any
       allow delete: if isAuthenticated() &&

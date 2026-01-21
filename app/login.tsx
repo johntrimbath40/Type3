@@ -6,7 +6,6 @@ import {
   TextInput,
   Pressable,
   StyleSheet,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
@@ -21,6 +20,7 @@ import { auth } from '@/config/firebase';
 import { Theme } from '@/constants/theme';
 import { Icon } from '@/components/Icon';
 import { useAuth } from '@/context/AuthContext';
+import { useAlert } from '@/context/AlertContext';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -30,10 +30,11 @@ export default function LoginScreen() {
   const [resetEmail, setResetEmail] = useState('');
   const [sendingReset, setSendingReset] = useState(false);
   const { signIn } = useAuth();
+  const { showAlert, showError } = useAlert();
 
   const handleLogin = async () => {
     if (!email.trim() || !password.trim()) {
-      Alert.alert('Missing Fields', 'Please enter both email and password');
+      showError('Missing Fields', 'Please enter both email and password');
       return;
     }
 
@@ -42,7 +43,7 @@ export default function LoginScreen() {
       await signIn(email.trim(), password);
       router.replace('/(tabs)');
     } catch (error: any) {
-      Alert.alert('Login Failed', error.message);
+      showError('Login Failed', error.message);
     } finally {
       setLoading(false);
     }
@@ -50,18 +51,19 @@ export default function LoginScreen() {
 
   const handleForgotPassword = async () => {
     if (!resetEmail.trim()) {
-      Alert.alert('Missing Email', 'Please enter your email address');
+      showError('Missing Email', 'Please enter your email address');
       return;
     }
 
     setSendingReset(true);
     try {
       await sendPasswordResetEmail(auth, resetEmail.trim());
-      Alert.alert(
-        'Email Sent',
-        'Password reset email sent. Check your inbox.',
-        [{ text: 'OK', onPress: () => setShowForgotPassword(false) }]
-      );
+      showAlert({
+        title: 'Email Sent',
+        message: 'Password reset email sent. Check your inbox.',
+        type: 'success',
+        buttons: [{ text: 'OK', onPress: () => setShowForgotPassword(false) }],
+      });
       setResetEmail('');
     } catch (error: any) {
       let message = 'Failed to send reset email';
@@ -72,7 +74,7 @@ export default function LoginScreen() {
       } else if (error.code === 'auth/too-many-requests') {
         message = 'Too many requests. Please try again later';
       }
-      Alert.alert('Error', message);
+      showError('Error', message);
     } finally {
       setSendingReset(false);
     }

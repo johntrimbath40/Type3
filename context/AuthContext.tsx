@@ -11,7 +11,7 @@ import {
   updateProfile,
 } from 'firebase/auth';
 import { auth } from '@/config/firebase';
-import { createUserProfile, getUserProfile, subscribeToSubmissionApprovals, updatePushToken } from '@/services/firestore';
+import { createUserProfile, getUserProfile, subscribeToSubmissionApprovals, updatePushToken, removeDuplicateSubmissions } from '@/services/firestore';
 import { UserProfile, Submission } from '@/types/firebase';
 import {
   initializePushNotifications,
@@ -59,6 +59,18 @@ export function AuthProvider({ children }: AuthProviderProps) {
         try {
           const profile = await getUserProfile(firebaseUser.uid);
           setUserProfile(profile);
+
+          // Automatically clean up any duplicate submissions for this user
+          // This runs silently in the background to ensure data consistency
+          removeDuplicateSubmissions(firebaseUser.uid).then((removed) => {
+            if (removed > 0) {
+              console.log(`Auto-cleaned ${removed} duplicate submissions for user`);
+              // Refresh profile after cleanup to get accurate count
+              getUserProfile(firebaseUser.uid).then(setUserProfile);
+            }
+          }).catch((err) => {
+            console.error('Error during auto-cleanup:', err);
+          });
         } catch (error) {
           console.error('Error fetching user profile:', error);
           setUserProfile(null);

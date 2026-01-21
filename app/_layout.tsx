@@ -16,6 +16,7 @@ import 'react-native-reanimated';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { OnboardingProvider, useOnboarding } from '@/context/OnboardingContext';
+import { AlertProvider } from '@/context/AlertContext';
 import { Theme } from '@/constants/theme';
 import { getLastNotificationResponse } from '@/services/notifications';
 
@@ -141,7 +142,9 @@ export default function RootLayout() {
   return (
     <OnboardingProvider>
       <AuthProvider>
-        <RootLayoutContent />
+        <AlertProvider>
+          <RootLayoutContent />
+        </AlertProvider>
       </AuthProvider>
     </OnboardingProvider>
   );

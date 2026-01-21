@@ -6,7 +6,6 @@ import {
   View,
   ScrollView,
   Dimensions,
-  Alert,
   ActivityIndicator,
   Image,
   TextInput,
@@ -20,100 +19,15 @@ import Svg, { Circle } from 'react-native-svg';
 import { Theme } from '@/constants/theme';
 import { Icon, IconName, getIconFromEmoji } from '@/components/Icon';
 import { useAuth } from '@/context/AuthContext';
-import { getUserSubmissions, updateUserProfile, ADMIN_EMAIL, getUserRank, getUserProfile } from '@/services/firestore';
+import { useAlert } from '@/context/AlertContext';
+import { getUserSubmissions, updateUserProfile, ADMIN_EMAIL, getUserRank, getUserProfile, getPublicSubmissions, toggleSubmissionVisibility } from '@/services/firestore';
 import { uploadProfilePicture } from '@/services/storage';
 import { Submission, UserProfile } from '@/types/firebase';
 import ShareModal, { ShareableChallenge } from '@/components/ShareModal';
+import VideoPlayerModal from '@/components/VideoPlayerModal';
+import MediaThumbnail from '@/components/MediaThumbnail';
 
 const { width } = Dimensions.get('window');
-
-
-interface Achievement {
-  id: string;
-  name: string;
-  icon: IconName;
-  description: string;
-  unlocked: boolean;
-  progress?: number;
-  total?: number;
-}
-
-
-// Generate achievements based on actual user data
-function getAchievements(
-  completedChallenges: number,
-  approvedSubmissions: Submission[],
-  rank: number
-): Achievement[] {
-  // Count challenges by category from approved submissions
-  const categoryCounts: Record<string, number> = {};
-  approvedSubmissions.forEach(sub => {
-    // Extract category from challenge name or use a default
-    // For now, we'll use simple counting
-  });
-
-  return [
-    {
-      id: '1',
-      name: 'First Blood',
-      icon: 'target',
-      description: 'Complete your first challenge',
-      unlocked: completedChallenges >= 1,
-    },
-    {
-      id: '2',
-      name: 'Getting Started',
-      icon: 'zap',
-      description: 'Complete 5 challenges',
-      unlocked: completedChallenges >= 5,
-      progress: completedChallenges < 5 ? completedChallenges : undefined,
-      total: completedChallenges < 5 ? 5 : undefined,
-    },
-    {
-      id: '3',
-      name: 'Dedicated',
-      icon: 'flame',
-      description: 'Complete 25 challenges',
-      unlocked: completedChallenges >= 25,
-      progress: completedChallenges < 25 ? completedChallenges : undefined,
-      total: completedChallenges < 25 ? 25 : undefined,
-    },
-    {
-      id: '4',
-      name: 'Half Century',
-      icon: 'medal',
-      description: 'Complete 50 challenges',
-      unlocked: completedChallenges >= 50,
-      progress: completedChallenges < 50 ? completedChallenges : undefined,
-      total: completedChallenges < 50 ? 50 : undefined,
-    },
-    {
-      id: '5',
-      name: 'Century Club',
-      icon: 'award',
-      description: 'Complete 100 challenges',
-      unlocked: completedChallenges >= 100,
-      progress: completedChallenges < 100 ? completedChallenges : undefined,
-      total: completedChallenges < 100 ? 100 : undefined,
-    },
-    {
-      id: '6',
-      name: 'Elite Status',
-      icon: 'crown',
-      description: 'Reach top 10 on leaderboard',
-      unlocked: rank > 0 && rank <= 10,
-      progress: rank > 10 ? Math.max(0, 11 - Math.min(rank, 20)) : undefined,
-      total: rank > 10 ? 10 : undefined,
-    },
-    {
-      id: '7',
-      name: 'Podium Finish',
-      icon: 'trophy',
-      description: 'Reach top 3 on leaderboard',
-      unlocked: rank > 0 && rank <= 3,
-    },
-  ];
-}
 
 function ProgressRing({ progress, size, strokeWidth, color }: {
   progress: number;
@@ -150,83 +64,65 @@ function ProgressRing({ progress, size, strokeWidth, color }: {
   );
 }
 
-function StatCard({ label, value, icon, color, delay }: {
+function StatCard({ label, value, icon, color, delay, onPress, isExpanded }: {
   label: string;
   value: number;
   icon: IconName;
   color: string;
   delay: number;
+  onPress?: () => void;
+  isExpanded?: boolean;
 }) {
   return (
     <Animated.View entering={FadeInUp.delay(delay).duration(400)} style={styles.statCard}>
-      <View style={[styles.statCardInner, { borderColor: `${color}40` }]}>
+      <Pressable
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.statCardInner,
+          { borderColor: isExpanded ? color : `${color}40` },
+          isExpanded && { backgroundColor: `${color}10` },
+          pressed && { opacity: 0.8 },
+        ]}>
         <Icon name={icon} size={16} color={color} strokeWidth={1.5} />
         <Text style={[styles.statCardValue, { color }]}>{value}</Text>
         <Text style={styles.statCardLabel}>{label}</Text>
-      </View>
-    </Animated.View>
-  );
-}
-
-function AchievementBadge({ achievement, index }: { achievement: Achievement; index: number }) {
-  return (
-    <Animated.View entering={FadeInDown.delay(400 + index * 50).duration(400)}>
-      <View style={[styles.achievementCard, !achievement.unlocked && styles.achievementLocked]}>
-        <View style={[styles.achievementIcon, !achievement.unlocked && styles.achievementIconLocked]}>
+        {value > 0 && (
           <Icon
-            name={achievement.icon}
-            size={24}
-            color={achievement.unlocked ? Theme.colors.text.primary : Theme.colors.text.muted}
+            name={isExpanded ? 'chevron-up' : 'chevron-down'}
+            size={14}
+            color={color}
             strokeWidth={1.5}
           />
-        </View>
-        <View style={styles.achievementInfo}>
-          <Text style={[styles.achievementName, !achievement.unlocked && styles.achievementNameLocked]}>
-            {achievement.name}
-          </Text>
-          <Text style={styles.achievementDesc}>{achievement.description}</Text>
-          {!achievement.unlocked && achievement.progress !== undefined && (
-            <View style={styles.achievementProgress}>
-              <View style={styles.achievementProgressBar}>
-                <View
-                  style={[
-                    styles.achievementProgressFill,
-                    { width: `${(achievement.progress / (achievement.total || 1)) * 100}%` },
-                  ]}
-                />
-              </View>
-              <Text style={styles.achievementProgressText}>
-                {achievement.progress}/{achievement.total}
-              </Text>
-            </View>
-          )}
-        </View>
-        {achievement.unlocked && (
-          <View style={styles.unlockedBadge}>
-            <Icon name="check" size={14} color={Theme.colors.text.inverse} strokeWidth={2} />
-          </View>
         )}
-      </View>
+      </Pressable>
     </Animated.View>
   );
 }
-
 
 export default function ProfileScreen() {
   const { userId } = useLocalSearchParams<{ userId?: string }>();
-  const [activeTab, setActiveTab] = useState<'records' | 'achievements'>('records');
+  const [expandedSection, setExpandedSection] = useState<'approved' | 'pending' | 'rejected' | null>(null);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [loadingSubmissions, setLoadingSubmissions] = useState(true);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
   const [challengeToShare, setChallengeToShare] = useState<ShareableChallenge | null>(null);
+  const [showVideoModal, setShowVideoModal] = useState(false);
+  const [selectedSubmission, setSelectedSubmission] = useState<Submission | null>(null);
   const [editingInstagram, setEditingInstagram] = useState(false);
   const [instagramHandle, setInstagramHandle] = useState('');
   const [savingInstagram, setSavingInstagram] = useState(false);
+  const [editingHeight, setEditingHeight] = useState(false);
+  const [editingWeight, setEditingWeight] = useState(false);
+  const [height, setHeight] = useState('');
+  const [weight, setWeight] = useState('');
+  const [savingHeight, setSavingHeight] = useState(false);
+  const [savingWeight, setSavingWeight] = useState(false);
   const [userRank, setUserRank] = useState<number>(0);
   const [viewedProfile, setViewedProfile] = useState<UserProfile | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(false);
   const { user, userProfile, signOut, loading, refreshUserProfile } = useAuth();
+  const { showAlert, showError, showSuccess, showConfirm } = useAlert();
 
   // Determine if we're viewing another user's profile
   const isViewingOther = !!(userId && userId !== user?.uid);
@@ -246,20 +142,28 @@ export default function ProfileScreen() {
         .then((rank) => setUserRank(rank || 0))
         .catch(console.error);
 
-      // Fetch their submissions
-      getUserSubmissions(userId)
+      // Fetch their public submissions only
+      getPublicSubmissions(userId)
         .then(setSubmissions)
         .catch(console.error)
         .finally(() => setLoadingSubmissions(false));
     }
   }, [userId, isViewingOther]);
 
-  // Initialize Instagram handle from user profile
+  // Initialize Instagram handle, height, and weight from user profile
   useEffect(() => {
-    if (userProfile?.instagramHandle && !isViewingOther) {
-      setInstagramHandle(userProfile.instagramHandle);
+    if (userProfile && !isViewingOther) {
+      if (userProfile.instagramHandle) {
+        setInstagramHandle(userProfile.instagramHandle);
+      }
+      if (userProfile.height) {
+        setHeight(userProfile.height);
+      }
+      if (userProfile.weight) {
+        setWeight(userProfile.weight);
+      }
     }
-  }, [userProfile?.instagramHandle, isViewingOther]);
+  }, [userProfile?.instagramHandle, userProfile?.height, userProfile?.weight, isViewingOther]);
 
   useEffect(() => {
     if (user && !isViewingOther) {
@@ -277,24 +181,18 @@ export default function ProfileScreen() {
   }, [user, isViewingOther]);
 
   const handleLogout = async () => {
-    Alert.alert(
+    showConfirm(
       'Log Out',
       'Are you sure you want to log out?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Log Out',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await signOut();
-              router.replace('/login');
-            } catch (error: any) {
-              Alert.alert('Error', error.message);
-            }
-          },
-        },
-      ]
+      async () => {
+        try {
+          await signOut();
+          router.replace('/login');
+        } catch (error: any) {
+          showError('Error', error.message);
+        }
+      },
+      { confirmText: 'Log Out', destructive: true }
     );
   };
 
@@ -309,50 +207,95 @@ export default function ProfileScreen() {
       await refreshUserProfile();
       setEditingInstagram(false);
     } catch (error: any) {
-      Alert.alert('Error', 'Failed to save Instagram handle');
+      showError('Error', 'Failed to save Instagram handle');
     } finally {
       setSavingInstagram(false);
+    }
+  };
+
+  const handleSaveHeight = async () => {
+    if (!user) return;
+
+    setSavingHeight(true);
+    try {
+      await updateUserProfile(user.uid, { height: height.trim() || undefined });
+      await refreshUserProfile();
+      setEditingHeight(false);
+    } catch (error: any) {
+      showError('Error', 'Failed to save height');
+    } finally {
+      setSavingHeight(false);
+    }
+  };
+
+  const handleSaveWeight = async () => {
+    if (!user) return;
+
+    setSavingWeight(true);
+    try {
+      await updateUserProfile(user.uid, { weight: weight.trim() || undefined });
+      await refreshUserProfile();
+      setEditingWeight(false);
+    } catch (error: any) {
+      showError('Error', 'Failed to save weight');
+    } finally {
+      setSavingWeight(false);
+    }
+  };
+
+  const handlePlayVideo = (submission: Submission) => {
+    setSelectedSubmission(submission);
+    setShowVideoModal(true);
+  };
+
+  const handleToggleVisibility = async (submission: Submission) => {
+    if (!user || submission.userId !== user.uid) return;
+
+    const newVisibility = !submission.isPublic;
+    try {
+      await toggleSubmissionVisibility(submission.id, newVisibility);
+      // Update local state
+      setSubmissions(prev =>
+        prev.map(s => s.id === submission.id ? { ...s, isPublic: newVisibility } : s)
+      );
+    } catch (error) {
+      showError('Error', 'Failed to update visibility');
     }
   };
 
   const handleChangeProfilePicture = async () => {
     if (!user) return;
 
-    Alert.alert(
+    showConfirm(
       'Change Profile Picture',
       'Choose a photo from your library',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Choose Photo',
-          onPress: async () => {
-            try {
-              const result = await ImagePicker.launchImageLibraryAsync({
-                mediaTypes: ['images'],
-                allowsEditing: true,
-                aspect: [1, 1],
-                quality: 0.8,
-              });
+      async () => {
+        try {
+          const result = await ImagePicker.launchImageLibraryAsync({
+            mediaTypes: ['images'],
+            allowsEditing: true,
+            aspect: [1, 1],
+            quality: 0.8,
+          });
 
-              if (!result.canceled && result.assets[0]) {
-                setUploadingPhoto(true);
-                try {
-                  const photoURL = await uploadProfilePicture(user.uid, result.assets[0].uri);
-                  await updateUserProfile(user.uid, { photoURL });
-                  await refreshUserProfile();
-                  Alert.alert('Success', 'Profile picture updated!');
-                } catch (error: any) {
-                  Alert.alert('Upload Failed', error.message);
-                } finally {
-                  setUploadingPhoto(false);
-                }
-              }
+          if (!result.canceled && result.assets[0]) {
+            setUploadingPhoto(true);
+            try {
+              const photoURL = await uploadProfilePicture(user.uid, result.assets[0].uri);
+              await updateUserProfile(user.uid, { photoURL });
+              await refreshUserProfile();
+              showSuccess('Success', 'Profile picture updated!');
             } catch (error: any) {
-              Alert.alert('Error', 'Failed to pick image');
+              showError('Upload Failed', error.message);
+            } finally {
+              setUploadingPhoto(false);
             }
-          },
-        },
-      ]
+          }
+        } catch (error: any) {
+          showError('Error', 'Failed to pick image');
+        }
+      },
+      { confirmText: 'Choose Photo' }
     );
   };
 
@@ -369,19 +312,31 @@ export default function ProfileScreen() {
     setShowShareModal(true);
   };
 
+  // Filter submissions by status
+  const approvedSubmissions = submissions.filter(s => s.status === 'approved');
+  const pendingSubmissions = submissions.filter(s => s.status === 'pending');
+  const rejectedSubmissions = submissions.filter(s => s.status === 'rejected');
+
+  // Use actual approved submissions count for accuracy
+  // For own profile: approvedSubmissions includes all approved
+  // For other users: approvedSubmissions comes from getPublicSubmissions (all public approved)
+  const actualCompletedCount = approvedSubmissions.length;
+
   const profile = {
     username: displayProfile?.displayName || 'User',
     avatar: displayProfile?.avatar || '💪',
     photoURL: displayProfile?.photoURL || null,
-    totalCompleted: displayProfile?.completedChallenges || 0,
+    totalCompleted: actualCompletedCount,
     totalChallenges: 100,
     rank: userRank,
     instagramHandle: displayProfile?.instagramHandle || null,
+    height: displayProfile?.height || null,
+    weight: displayProfile?.weight || null,
   };
 
-  // Generate achievements based on actual user data
-  const approvedSubmissions = submissions.filter(s => s.status === 'approved');
-  const achievements = getAchievements(profile.totalCompleted, approvedSubmissions, userRank);
+  const toggleSection = (section: 'approved' | 'pending' | 'rejected') => {
+    setExpandedSection(expandedSection === section ? null : section);
+  };
 
   const completionPercent = (profile.totalCompleted / profile.totalChallenges) * 100;
 
@@ -538,12 +493,117 @@ export default function ProfileScreen() {
                   <Text style={styles.quickStatLabel}>COMPLETED</Text>
                 </View>
               </View>
+
+              {/* Height & Weight - only show if viewing own profile or if other user has values */}
+              {(!isViewingOther || profile.height || profile.weight) && (
+                <View style={styles.physicalStatsRow}>
+                  {/* Height */}
+                  {isViewingOther ? (
+                    profile.height && (
+                      <View style={styles.physicalStatBox}>
+                        <Text style={styles.physicalStatBoxLabel}>HEIGHT</Text>
+                        <Text style={styles.physicalStatBoxValue}>{profile.height}</Text>
+                      </View>
+                    )
+                  ) : editingHeight ? (
+                    <View style={styles.physicalStatBoxEditing}>
+                      <Text style={styles.physicalStatBoxLabel}>HEIGHT</Text>
+                      <TextInput
+                        style={styles.physicalStatBoxInput}
+                        value={height}
+                        onChangeText={setHeight}
+                        placeholder="5'10&quot;"
+                        placeholderTextColor={Theme.colors.text.muted}
+                        autoFocus
+                      />
+                      <View style={styles.physicalStatBoxButtons}>
+                        <Pressable
+                          style={({ pressed }) => [styles.physicalStatBoxCancel, pressed && { opacity: 0.7 }]}
+                          onPress={() => {
+                            setHeight(userProfile?.height || '');
+                            setEditingHeight(false);
+                          }}>
+                          <Text style={styles.physicalStatBoxCancelText}>Cancel</Text>
+                        </Pressable>
+                        <Pressable
+                          style={({ pressed }) => [styles.physicalStatBoxSave, pressed && { opacity: 0.7 }]}
+                          onPress={handleSaveHeight}
+                          disabled={savingHeight}>
+                          {savingHeight ? (
+                            <ActivityIndicator size="small" color={Theme.colors.text.inverse} />
+                          ) : (
+                            <Text style={styles.physicalStatBoxSaveText}>Save</Text>
+                          )}
+                        </Pressable>
+                      </View>
+                    </View>
+                  ) : (
+                    <Pressable
+                      style={({ pressed }) => [styles.physicalStatBox, pressed && { opacity: 0.7 }]}
+                      onPress={() => setEditingHeight(true)}>
+                      <Text style={styles.physicalStatBoxLabel}>HEIGHT</Text>
+                      <Text style={styles.physicalStatBoxValue}>{profile.height || '—'}</Text>
+                      {!profile.height && <Text style={styles.physicalStatBoxHint}>Tap to add</Text>}
+                    </Pressable>
+                  )}
+
+                  {/* Weight */}
+                  {isViewingOther ? (
+                    profile.weight && (
+                      <View style={styles.physicalStatBox}>
+                        <Text style={styles.physicalStatBoxLabel}>WEIGHT</Text>
+                        <Text style={styles.physicalStatBoxValue}>{profile.weight}</Text>
+                      </View>
+                    )
+                  ) : editingWeight ? (
+                    <View style={styles.physicalStatBoxEditing}>
+                      <Text style={styles.physicalStatBoxLabel}>WEIGHT</Text>
+                      <TextInput
+                        style={styles.physicalStatBoxInput}
+                        value={weight}
+                        onChangeText={setWeight}
+                        placeholder="175 lbs"
+                        placeholderTextColor={Theme.colors.text.muted}
+                        autoFocus
+                      />
+                      <View style={styles.physicalStatBoxButtons}>
+                        <Pressable
+                          style={({ pressed }) => [styles.physicalStatBoxCancel, pressed && { opacity: 0.7 }]}
+                          onPress={() => {
+                            setWeight(userProfile?.weight || '');
+                            setEditingWeight(false);
+                          }}>
+                          <Text style={styles.physicalStatBoxCancelText}>Cancel</Text>
+                        </Pressable>
+                        <Pressable
+                          style={({ pressed }) => [styles.physicalStatBoxSave, pressed && { opacity: 0.7 }]}
+                          onPress={handleSaveWeight}
+                          disabled={savingWeight}>
+                          {savingWeight ? (
+                            <ActivityIndicator size="small" color={Theme.colors.text.inverse} />
+                          ) : (
+                            <Text style={styles.physicalStatBoxSaveText}>Save</Text>
+                          )}
+                        </Pressable>
+                      </View>
+                    </View>
+                  ) : (
+                    <Pressable
+                      style={({ pressed }) => [styles.physicalStatBox, pressed && { opacity: 0.7 }]}
+                      onPress={() => setEditingWeight(true)}>
+                      <Text style={styles.physicalStatBoxLabel}>WEIGHT</Text>
+                      <Text style={styles.physicalStatBoxValue}>{profile.weight || '—'}</Text>
+                      {!profile.weight && <Text style={styles.physicalStatBoxHint}>Tap to add</Text>}
+                    </Pressable>
+                  )}
+                </View>
+              )}
             </View>
           </Animated.View>
 
-          {/* Completion Progress */}
+          {/* Submission Stats */}
           <Animated.View entering={FadeInDown.delay(200).duration(500)} style={styles.progressSection}>
-            <Text style={styles.sectionTitle}>CHALLENGE PROGRESS</Text>
+            <Text style={styles.sectionTitle}>SUBMISSIONS</Text>
             <View style={styles.progressCard}>
               <View style={styles.progressCardContent}>
                 <View style={styles.progressRingContainer}>
@@ -554,92 +614,166 @@ export default function ProfileScreen() {
                   </View>
                 </View>
                 <View style={styles.progressStats}>
-                  <StatCard label="Approved" value={submissions.filter(s => s.status === 'approved').length} icon="check" color={Theme.colors.success} delay={300} />
-                  <StatCard label="Pending" value={submissions.filter(s => s.status === 'pending').length} icon="clock" color={Theme.colors.warning} delay={350} />
-                  <StatCard label="Rejected" value={submissions.filter(s => s.status === 'rejected').length} icon="x" color={Theme.colors.error} delay={400} />
+                  <StatCard
+                    label="Approved"
+                    value={approvedSubmissions.length}
+                    icon="check"
+                    color={Theme.colors.success}
+                    delay={300}
+                    onPress={() => approvedSubmissions.length > 0 && toggleSection('approved')}
+                    isExpanded={expandedSection === 'approved'}
+                  />
+                  <StatCard
+                    label="Pending"
+                    value={pendingSubmissions.length}
+                    icon="clock"
+                    color={Theme.colors.warning}
+                    delay={350}
+                    onPress={() => pendingSubmissions.length > 0 && toggleSection('pending')}
+                    isExpanded={expandedSection === 'pending'}
+                  />
+                  <StatCard
+                    label="Rejected"
+                    value={rejectedSubmissions.length}
+                    icon="x"
+                    color={Theme.colors.error}
+                    delay={400}
+                    onPress={() => rejectedSubmissions.length > 0 && toggleSection('rejected')}
+                    isExpanded={expandedSection === 'rejected'}
+                  />
                 </View>
               </View>
             </View>
-          </Animated.View>
 
-          {/* Tabs */}
-          <View style={styles.tabsContainer}>
-            <Pressable
-              style={[styles.tab, activeTab === 'records' && styles.tabActive]}
-              onPress={() => setActiveTab('records')}>
-              <Text style={[styles.tabText, activeTab === 'records' && styles.tabTextActive]}>
-                Personal Records
-              </Text>
-            </Pressable>
-            <Pressable
-              style={[styles.tab, activeTab === 'achievements' && styles.tabActive]}
-              onPress={() => setActiveTab('achievements')}>
-              <Text style={[styles.tabText, activeTab === 'achievements' && styles.tabTextActive]}>
-                Achievements
-              </Text>
-            </Pressable>
-          </View>
-
-          {/* Personal Records / Completed Challenges */}
-          {activeTab === 'records' && (
-            <View style={styles.recordsContainer}>
-              {loadingSubmissions ? (
-                <View style={styles.recordsLoading}>
-                  <ActivityIndicator size="small" color={Theme.colors.accent} />
-                  <Text style={styles.recordsLoadingText}>Loading records...</Text>
-                </View>
-              ) : approvedSubmissions.length === 0 ? (
-                <View style={styles.recordsEmpty}>
-                  <Icon name="target" size={48} color={Theme.colors.text.muted} strokeWidth={1} />
-                  <Text style={styles.recordsEmptyTitle}>No Completed Challenges</Text>
-                  <Text style={styles.recordsEmptyText}>Complete challenges to see them here!</Text>
-                </View>
-              ) : (
-                approvedSubmissions.map((submission, index) => (
+            {/* Expanded Approved Submissions */}
+            {expandedSection === 'approved' && approvedSubmissions.length > 0 && (
+              <View style={styles.expandedSubmissions}>
+                {approvedSubmissions.map((submission, index) => (
                   <Animated.View
                     key={submission.id}
-                    entering={FadeInDown.delay(300 + index * 50).duration(400)}
+                    entering={FadeInDown.delay(index * 50).duration(300)}
                     style={styles.recordCard}>
+                    {/* Left: Thumbnail + Info */}
+                    <Pressable
+                      style={styles.recordLeft}
+                      onPress={() => handlePlayVideo(submission)}>
+                      <View style={styles.thumbnailWrapper}>
+                        <MediaThumbnail
+                          videoUrl={submission.videoUrl}
+                          proofType={submission.proofType || 'video'}
+                          size={52}
+                          fallbackIcon={getIconFromEmoji(submission.challengeIcon || '🏆')}
+                          showPlayIcon={!submission.autoCompleted && !!submission.videoUrl}
+                        />
+                      </View>
+                      <View style={styles.recordInfo}>
+                        <Text style={styles.recordName} numberOfLines={1}>{submission.challengeName}</Text>
+                        <Text style={styles.recordCategory}>{submission.resultValue}</Text>
+                      </View>
+                    </Pressable>
+
+                    {/* Right: Date + Actions */}
+                    <View style={styles.recordRightSection}>
+                      <Text style={styles.recordDate}>
+                        {submission.reviewedAt?.toDate().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) || ''}
+                      </Text>
+                      {!isViewingOther && (
+                        <View style={styles.recordActionButtons}>
+                          <Pressable
+                            onPress={() => handleToggleVisibility(submission)}
+                            style={({ pressed }) => [styles.actionButton, pressed && { opacity: 0.7 }]}>
+                            <Icon
+                              name={submission.isPublic !== false ? 'eye' : 'eye-off'}
+                              size={14}
+                              color={submission.isPublic !== false ? Theme.colors.text.muted : Theme.colors.warning}
+                              strokeWidth={1.5}
+                            />
+                          </Pressable>
+                          <Pressable
+                            onPress={() => handleShareSubmission(submission)}
+                            style={({ pressed }) => [styles.actionButton, pressed && { opacity: 0.7 }]}>
+                            <Icon name="share" size={14} color={Theme.colors.accent} strokeWidth={1.5} />
+                          </Pressable>
+                        </View>
+                      )}
+                    </View>
+                  </Animated.View>
+                ))}
+              </View>
+            )}
+
+            {/* Expanded Pending Submissions */}
+            {expandedSection === 'pending' && pendingSubmissions.length > 0 && (
+              <View style={styles.expandedSubmissions}>
+                {pendingSubmissions.map((submission, index) => (
+                  <Animated.View
+                    key={submission.id}
+                    entering={FadeInDown.delay(index * 50).duration(300)}
+                    style={styles.pendingCard}>
                     <View style={styles.recordLeft}>
-                      <View style={styles.recordIcon}>
-                        <Text style={styles.recordEmoji}>{submission.challengeIcon || '🏆'}</Text>
+                      <View style={styles.pendingIcon}>
+                        <Icon
+                          name={getIconFromEmoji(submission.challengeIcon || '🏆')}
+                          size={20}
+                          color={Theme.colors.warning}
+                          strokeWidth={1.5}
+                        />
                       </View>
                       <View style={styles.recordInfo}>
                         <Text style={styles.recordName}>{submission.challengeName}</Text>
                         <Text style={styles.recordCategory}>{submission.resultValue}</Text>
                       </View>
                     </View>
-                    <View style={styles.recordRight}>
-                      <Text style={styles.recordDate}>
-                        {submission.reviewedAt?.toDate().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) || ''}
-                      </Text>
-                      {!isViewingOther && (
-                        <Pressable
-                          onPress={() => handleShareSubmission(submission)}
-                          style={({ pressed }) => [styles.shareRecordButton, pressed && { opacity: 0.7 }]}>
-                          <Icon name="share" size={16} color={Theme.colors.accent} strokeWidth={1.5} />
-                        </Pressable>
-                      )}
+                    <View style={styles.pendingBadgeSmall}>
+                      <Icon name="clock" size={12} color={Theme.colors.warning} strokeWidth={1.5} />
+                      <Text style={styles.pendingBadgeText}>Awaiting Review</Text>
                     </View>
                   </Animated.View>
-                ))
-              )}
-            </View>
-          )}
-
-          {/* Achievements */}
-          {activeTab === 'achievements' && (
-            <View style={styles.achievementsContainer}>
-              <View style={styles.achievementsSummary}>
-                <Text style={styles.achievementsSummaryText}>
-                  {achievements.filter(a => a.unlocked).length} / {achievements.length} Unlocked
-                </Text>
+                ))}
               </View>
-              {achievements.map((achievement, index) => (
-                <AchievementBadge key={achievement.id} achievement={achievement} index={index} />
-              ))}
-            </View>
-          )}
+            )}
+
+            {/* Expanded Rejected Submissions */}
+            {expandedSection === 'rejected' && rejectedSubmissions.length > 0 && (
+              <View style={styles.expandedSubmissions}>
+                {rejectedSubmissions.map((submission, index) => (
+                  <Animated.View
+                    key={submission.id}
+                    entering={FadeInDown.delay(index * 50).duration(300)}
+                    style={styles.rejectedCard}>
+                    <View style={styles.rejectedCardHeader}>
+                      <View style={styles.recordLeft}>
+                        <View style={styles.rejectedIcon}>
+                          <Icon
+                            name={getIconFromEmoji(submission.challengeIcon || '🏆')}
+                            size={20}
+                            color={Theme.colors.error}
+                            strokeWidth={1.5}
+                          />
+                        </View>
+                        <View style={styles.recordInfo}>
+                          <Text style={styles.rejectedName}>{submission.challengeName}</Text>
+                          <Text style={styles.recordCategory}>{submission.resultValue}</Text>
+                        </View>
+                      </View>
+                      <View style={styles.rejectedBadge}>
+                        <Icon name="x" size={12} color={Theme.colors.error} strokeWidth={2} />
+                      </View>
+                    </View>
+                    {submission.rejectionReason && (
+                      <View style={styles.rejectionReasonContainer}>
+                        <Icon name="message" size={14} color={Theme.colors.error} strokeWidth={1.5} />
+                        <Text style={styles.rejectionReasonText}>{submission.rejectionReason}</Text>
+                      </View>
+                    )}
+                    <Text style={styles.rejectedDate}>
+                      Reviewed {submission.reviewedAt?.toDate().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) || ''}
+                    </Text>
+                  </Animated.View>
+                ))}
+              </View>
+            )}
+          </Animated.View>
 
           {/* Admin Panel Link - only show on own profile */}
           {!isViewingOther && user?.email === ADMIN_EMAIL && (
@@ -668,6 +802,17 @@ export default function ProfileScreen() {
             setChallengeToShare(null);
           }}
           challenge={challengeToShare}
+        />
+
+        {/* Video Player Modal */}
+        <VideoPlayerModal
+          visible={showVideoModal}
+          onClose={() => {
+            setShowVideoModal(false);
+            setSelectedSubmission(null);
+          }}
+          submission={selectedSubmission}
+          userName={displayProfile?.displayName}
         />
       </SafeAreaView>
     </View>
@@ -888,36 +1033,10 @@ const styles = StyleSheet.create({
     fontSize: Theme.typography.size.xs,
     color: Theme.colors.text.muted,
     letterSpacing: Theme.typography.tracking.wide,
-  },
-  tabsContainer: {
-    flexDirection: 'row',
-    marginHorizontal: 20,
-    marginBottom: 16,
-    backgroundColor: Theme.colors.card,
-    borderRadius: Theme.radius.lg,
-    padding: 4,
-    ...Theme.borders.thin,
-  },
-  tab: {
     flex: 1,
-    paddingVertical: 12,
-    borderRadius: Theme.radius.md,
-    alignItems: 'center',
   },
-  tabActive: {
-    backgroundColor: Theme.colors.accent,
-  },
-  tabText: {
-    fontFamily: Theme.typography.fontFamily.light,
-    fontSize: Theme.typography.size.sm,
-    color: Theme.colors.text.secondary,
-    letterSpacing: Theme.typography.tracking.wide,
-  },
-  tabTextActive: {
-    color: Theme.colors.text.inverse,
-  },
-  recordsContainer: {
-    paddingHorizontal: 20,
+  expandedSubmissions: {
+    marginTop: 16,
     gap: 12,
   },
   recordCard: {
@@ -929,9 +1048,28 @@ const styles = StyleSheet.create({
     padding: 16,
     ...Theme.borders.thin,
   },
-  recordLeft: {
+  recordRightSection: {
+    alignItems: 'flex-end',
+    gap: 8,
+  },
+  recordActionButtons: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 6,
+  },
+  actionButton: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: Theme.colors.cardElevated,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  recordLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginRight: 12,
   },
   recordIcon: {
     width: 48,
@@ -943,7 +1081,9 @@ const styles = StyleSheet.create({
     marginRight: 14,
     ...Theme.borders.thin,
   },
-  recordInfo: {},
+  recordInfo: {
+    flex: 1,
+  },
   recordName: {
     fontFamily: Theme.typography.fontFamily.regular,
     fontSize: Theme.typography.size.base,
@@ -970,123 +1110,99 @@ const styles = StyleSheet.create({
     fontSize: Theme.typography.size.xs,
     color: Theme.colors.text.muted,
   },
-  achievementsContainer: {
-    paddingHorizontal: 20,
-    gap: 12,
-  },
-  achievementsSummary: {
-    backgroundColor: Theme.colors.cardElevated,
-    borderRadius: Theme.radius.lg,
-    padding: 12,
-    alignItems: 'center',
-    ...Theme.borders.thin,
-    marginBottom: 8,
-  },
-  achievementsSummaryText: {
-    fontFamily: Theme.typography.fontFamily.light,
-    color: Theme.colors.text.primary,
-    fontSize: Theme.typography.size.sm,
-    letterSpacing: Theme.typography.tracking.wide,
-  },
-  achievementCard: {
+  recordCardContent: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Theme.colors.card,
-    borderRadius: Theme.radius.lg,
-    padding: 16,
-    ...Theme.borders.thin,
+    justifyContent: 'space-between',
   },
-  achievementLocked: {
-    opacity: 0.6,
-  },
-  achievementIcon: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+  recordIconWithPlay: {
+    position: 'relative',
+    width: 48,
+    height: 48,
+    borderRadius: Theme.radius.md,
     backgroundColor: Theme.colors.cardElevated,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 14,
     ...Theme.borders.thin,
   },
-  achievementIconLocked: {
-    backgroundColor: Theme.colors.card,
-    borderColor: Theme.colors.border,
+  thumbnailWrapper: {
+    marginRight: 14,
   },
-  achievementInfo: {
-    flex: 1,
-  },
-  achievementName: {
-    fontFamily: Theme.typography.fontFamily.regular,
-    fontSize: Theme.typography.size.base,
-    color: Theme.colors.text.primary,
-    marginBottom: 2,
-  },
-  achievementNameLocked: {
-    color: Theme.colors.text.secondary,
-  },
-  achievementDesc: {
-    fontFamily: Theme.typography.fontFamily.light,
-    fontSize: Theme.typography.size.xs,
-    color: Theme.colors.text.muted,
-  },
-  achievementProgress: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 8,
-    gap: 8,
-  },
-  achievementProgressBar: {
-    flex: 1,
-    height: 2,
-    backgroundColor: Theme.colors.border,
-    borderRadius: 1,
-    overflow: 'hidden',
-  },
-  achievementProgressFill: {
-    height: '100%',
+  playBadge: {
+    position: 'absolute',
+    bottom: -4,
+    right: -4,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     backgroundColor: Theme.colors.accent,
-    borderRadius: 1,
-  },
-  achievementProgressText: {
-    fontFamily: Theme.typography.fontFamily.light,
-    fontSize: Theme.typography.size.xs,
-    color: Theme.colors.text.muted,
-  },
-  unlockedBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: Theme.colors.success,
     justifyContent: 'center',
     alignItems: 'center',
+    paddingLeft: 2,
   },
-  recordsLoading: {
+  imageBadge: {
+    paddingLeft: 0,
+    backgroundColor: Theme.colors.text.secondary,
+  },
+  recordActions: {
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 40,
-    gap: 12,
+    gap: 8,
+    marginLeft: 12,
+    paddingLeft: 12,
+    borderLeftWidth: 1,
+    borderLeftColor: Theme.colors.border,
   },
-  recordsLoadingText: {
+  visibilityButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: Theme.radius.sm,
+    backgroundColor: Theme.colors.cardElevated,
+  },
+  visibilityText: {
     fontFamily: Theme.typography.fontFamily.light,
-    fontSize: Theme.typography.size.sm,
+    fontSize: Theme.typography.size.xs,
     color: Theme.colors.text.muted,
   },
-  recordsEmpty: {
+  pendingCard: {
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 40,
-    gap: 12,
+    justifyContent: 'space-between',
+    backgroundColor: Theme.colors.card,
+    borderRadius: Theme.radius.lg,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: `${Theme.colors.warning}40`,
   },
-  recordsEmptyTitle: {
-    fontFamily: Theme.typography.fontFamily.light,
-    fontSize: Theme.typography.size.lg,
-    color: Theme.colors.text.secondary,
-    marginTop: 8,
+  pendingIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: Theme.radius.md,
+    backgroundColor: `${Theme.colors.warning}15`,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 14,
+    borderWidth: 1,
+    borderColor: `${Theme.colors.warning}30`,
   },
-  recordsEmptyText: {
+  pendingBadgeSmall: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: `${Theme.colors.warning}15`,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: Theme.radius.full,
+    gap: 6,
+  },
+  pendingBadgeText: {
     fontFamily: Theme.typography.fontFamily.light,
-    fontSize: Theme.typography.size.sm,
-    color: Theme.colors.text.muted,
-    textAlign: 'center',
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.warning,
   },
   recordEmoji: {
     fontSize: 20,
@@ -1222,5 +1338,165 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.colors.accent,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+
+  // Physical Stats (Height/Weight) Styles
+  physicalStatsRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 12,
+  },
+  physicalStatBox: {
+    flex: 1,
+    backgroundColor: Theme.colors.cardElevated,
+    borderRadius: Theme.radius.lg,
+    padding: 16,
+    alignItems: 'center',
+    ...Theme.borders.thin,
+  },
+  physicalStatBoxEditing: {
+    flex: 1,
+    backgroundColor: Theme.colors.cardElevated,
+    borderRadius: Theme.radius.lg,
+    padding: 16,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: Theme.colors.accent,
+  },
+  physicalStatBoxLabel: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    letterSpacing: Theme.typography.tracking.widest,
+    marginBottom: 8,
+  },
+  physicalStatBoxValue: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xl,
+    color: Theme.colors.text.primary,
+  },
+  physicalStatBoxHint: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    marginTop: 4,
+  },
+  physicalStatBoxInput: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.lg,
+    color: Theme.colors.text.primary,
+    textAlign: 'center',
+    width: '100%',
+    paddingVertical: 4,
+    marginBottom: 12,
+  },
+  physicalStatBoxButtons: {
+    flexDirection: 'row',
+    gap: 8,
+    width: '100%',
+  },
+  physicalStatBoxCancel: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: Theme.radius.md,
+    backgroundColor: Theme.colors.card,
+    alignItems: 'center',
+    ...Theme.borders.thin,
+  },
+  physicalStatBoxCancelText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.muted,
+  },
+  physicalStatBoxSave: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: Theme.radius.md,
+    backgroundColor: Theme.colors.accent,
+    alignItems: 'center',
+  },
+  physicalStatBoxSaveText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.inverse,
+  },
+
+  // Rejected Submissions Styles
+  rejectedSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 24,
+    marginBottom: 12,
+    gap: 12,
+  },
+  rejectedSectionLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: Theme.colors.border,
+  },
+  rejectedSectionTitle: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    letterSpacing: Theme.typography.tracking.widest,
+  },
+  rejectedCard: {
+    backgroundColor: Theme.colors.card,
+    borderRadius: Theme.radius.lg,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: `${Theme.colors.error}40`,
+  },
+  rejectedCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  rejectedIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: Theme.radius.md,
+    backgroundColor: `${Theme.colors.error}15`,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 14,
+    borderWidth: 1,
+    borderColor: `${Theme.colors.error}30`,
+  },
+  rejectedName: {
+    fontFamily: Theme.typography.fontFamily.regular,
+    fontSize: Theme.typography.size.base,
+    color: Theme.colors.text.secondary,
+    marginBottom: 2,
+  },
+  rejectedBadge: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: `${Theme.colors.error}20`,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  rejectionReasonContainer: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    backgroundColor: `${Theme.colors.error}10`,
+    borderRadius: Theme.radius.md,
+    padding: 12,
+    marginTop: 12,
+    gap: 10,
+  },
+  rejectionReasonText: {
+    flex: 1,
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.secondary,
+    lineHeight: 20,
+  },
+  rejectedDate: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    marginTop: 12,
   },
 });

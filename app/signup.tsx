@@ -6,7 +6,6 @@ import {
   TextInput,
   Pressable,
   StyleSheet,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
@@ -17,6 +16,7 @@ import { router } from 'expo-router';
 import { Theme } from '@/constants/theme';
 import { Icon } from '@/components/Icon';
 import { useAuth } from '@/context/AuthContext';
+import { useAlert } from '@/context/AlertContext';
 
 export default function SignupScreen() {
   const [displayName, setDisplayName] = useState('');
@@ -25,20 +25,21 @@ export default function SignupScreen() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const { signUp } = useAuth();
+  const { showError } = useAlert();
 
   const handleSignup = async () => {
     if (!displayName.trim() || !email.trim() || !password.trim()) {
-      Alert.alert('Missing Fields', 'Please fill in all fields');
+      showError('Missing Fields', 'Please fill in all fields');
       return;
     }
 
     if (password !== confirmPassword) {
-      Alert.alert('Password Mismatch', 'Passwords do not match');
+      showError('Password Mismatch', 'Passwords do not match');
       return;
     }
 
     if (password.length < 6) {
-      Alert.alert('Weak Password', 'Password should be at least 6 characters');
+      showError('Weak Password', 'Password should be at least 6 characters');
       return;
     }
 
@@ -47,7 +48,7 @@ export default function SignupScreen() {
       await signUp(email.trim(), password, displayName.trim());
       router.replace('/(tabs)');
     } catch (error: any) {
-      Alert.alert('Sign Up Failed', error.message);
+      showError('Sign Up Failed', error.message);
     } finally {
       setLoading(false);
     }

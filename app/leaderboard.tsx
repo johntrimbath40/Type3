@@ -8,6 +8,7 @@ import {
   TextInput,
   Dimensions,
   ActivityIndicator,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -26,6 +27,7 @@ interface LeaderboardUser {
   id: string;
   username: string;
   avatar: string;
+  photoURL?: string;
   totalCompleted: number;
   strengthCompleted: number;
   cardioCompleted: number;
@@ -54,7 +56,14 @@ function PodiumUser({ user, rank, delay, onPress }: { user: LeaderboardUser; ran
         style={({ pressed }) => [styles.podiumPressable, pressed && { opacity: 0.8 }]}>
         <View style={[styles.avatarContainer, { width: avatarSizes[rank], height: avatarSizes[rank] }]}>
           <View style={[styles.avatarCircle, rank === 1 && styles.avatarCircleFirst]}>
-            <Icon name="user" size={avatarSizes[rank] * 0.4} color={Theme.colors.text.primary} strokeWidth={1.5} />
+            {user.photoURL ? (
+              <Image
+                source={{ uri: user.photoURL }}
+                style={{ width: avatarSizes[rank], height: avatarSizes[rank], borderRadius: avatarSizes[rank] / 2 }}
+              />
+            ) : (
+              <Icon name="user" size={avatarSizes[rank] * 0.4} color={Theme.colors.text.primary} strokeWidth={1.5} />
+            )}
           </View>
           <View style={[styles.rankBadge, rank === 1 && styles.rankBadgeFirst]}>
             <Text style={styles.rankBadgeText}>{rank}</Text>
@@ -87,7 +96,14 @@ function LeaderboardRow({ user, rank, index }: { user: LeaderboardUser; rank: nu
             </Text>
           </View>
           <View style={styles.rowAvatar}>
-            <Icon name="user" size={20} color={Theme.colors.text.secondary} strokeWidth={1.5} />
+            {user.photoURL ? (
+              <Image
+                source={{ uri: user.photoURL }}
+                style={styles.rowAvatarImage}
+              />
+            ) : (
+              <Icon name="user" size={20} color={Theme.colors.text.secondary} strokeWidth={1.5} />
+            )}
           </View>
           <View style={styles.rowInfo}>
             <Text style={[styles.rowUsername, user.isCurrentUser && styles.currentUserUsername]}>
@@ -128,6 +144,7 @@ export default function LeaderboardScreen() {
       id: entry.id,
       username: entry.displayName,
       avatar: entry.avatar,
+      photoURL: entry.photoURL,
       totalCompleted: entry.completedChallenges,
       strengthCompleted: 0,
       cardioCompleted: 0,
@@ -448,8 +465,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'flex-end',
     paddingHorizontal: 20,
+    paddingTop: 40,
     marginBottom: 30,
-    height: 220,
+    height: 280,
   },
   podiumItem: {
     alignItems: 'center',
@@ -472,6 +490,7 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.colors.card,
     justifyContent: 'center',
     alignItems: 'center',
+    overflow: 'hidden',
     ...Theme.borders.thin,
   },
   avatarCircleFirst: {
@@ -588,6 +607,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
+    overflow: 'hidden',
+  },
+  rowAvatarImage: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
   },
   rowInfo: {
     flex: 1,

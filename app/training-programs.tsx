@@ -6,7 +6,6 @@ import {
   View,
   ScrollView,
   Dimensions,
-  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -14,6 +13,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeInDown, FadeInRight } from 'react-native-reanimated';
 import { CorduroyBackground, CorduroyCard, GoldButton } from '@/components/CorduroyBackground';
 import { CorduroyTheme } from '@/constants/corduroy-theme';
+import { useAlert } from '@/context/AlertContext';
 
 const { width } = Dimensions.get('window');
 const CARD_WIDTH = width - 48;
@@ -191,15 +191,19 @@ const difficultyColors: Record<Difficulty, { bg: string; text: string; border: s
 };
 
 function ProgramCard({ program, index }: { program: Program; index: number }) {
+  const { showAlert } = useAlert();
+
   const handlePress = () => {
-    Alert.alert(
-      '🔒 Premium Program',
-      `"${program.name}" is a premium program.\n\nUnlock all training programs with Type3 Premium for:\n\n✓ Unlimited program access\n✓ Video tutorials\n✓ Progress tracking\n✓ Coach support`,
-      [
+    showAlert({
+      title: 'Premium Program',
+      message: `"${program.name}" is a premium program.\n\nUnlock all training programs with Type3 Premium for:\n\n✓ Unlimited program access\n✓ Video tutorials\n✓ Progress tracking\n✓ Coach support`,
+      type: 'info',
+      icon: 'lock',
+      buttons: [
         { text: 'Maybe Later', style: 'cancel' },
         { text: 'Learn More', onPress: () => console.log('Premium upsell') },
-      ]
-    );
+      ],
+    });
   };
 
   const colors = difficultyColors[program.difficulty];

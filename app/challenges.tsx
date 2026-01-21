@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View, ScrollView, Alert, TextInput } from 'react-native';
+import { Pressable, StyleSheet, Text, View, ScrollView, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import Animated, {
@@ -14,7 +14,10 @@ import { Theme } from '@/constants/theme';
 import { Icon, IconName, categoryIcons, getIconFromEmoji } from '@/components/Icon';
 import { challenges, Challenge, Difficulty, Category } from '@/constants/challenges-2';
 import { useAuth } from '@/context/AuthContext';
-import { subscribeToCompletedChallenges } from '@/services/firestore';
+import { subscribeToCompletedChallengesWithData } from '@/services/firestore';
+import ShareModal, { ShareableChallenge } from '@/components/ShareModal';
+import ChallengeModal from '@/components/ChallengeModal';
+import { Submission } from '@/types/firebase';
 
 type CategoryFilterType = 'All' | Category;
 type DifficultyFilterType = 'All' | Difficulty;
@@ -54,10 +57,16 @@ function ChallengeCard({
   challenge,
   index,
   isCompleted,
+  submission,
+  onPress,
+  onShare,
 }: {
   challenge: Challenge;
   index: number;
   isCompleted: boolean;
+  submission?: Submission;
+  onPress: () => void;
+  onShare?: () => void;
 }) {
   const scale = useSharedValue(0.95);
   const opacity = useSharedValue(0);
@@ -77,36 +86,10 @@ function ChallengeCard({
   const iconName = getIconFromEmoji(challenge.icon);
   const difficultyColor = difficultyColors[challenge.difficulty];
 
-  const handlePress = () => {
-    Alert.alert(
-      challenge.name,
-      `${challenge.description}\n\nTarget: ${challenge.metric}\nCategory: ${challenge.category}\nDifficulty: ${challenge.difficulty}`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Attempt',
-          style: 'default',
-          onPress: () => {
-            router.push({
-              pathname: '/record-challenge',
-              params: {
-                challengeId: challenge.id,
-                challengeName: challenge.name,
-                challengeIcon: challenge.icon,
-                challengeMetric: challenge.metric,
-                proofType: challenge.proofType,
-              },
-            });
-          },
-        },
-      ]
-    );
-  };
-
   return (
     <Animated.View style={animatedStyle}>
       <Pressable
-        onPress={handlePress}
+        onPress={onPress}
         style={({ pressed }) => [
           styles.card,
           pressed && styles.cardPressed,
@@ -149,10 +132,15 @@ function ChallengeCard({
               </Text>
             </View>
             {isCompleted ? (
-              <View style={styles.completedHint}>
-                <Icon name="check-circle" size={14} color={Theme.colors.success} strokeWidth={1.5} />
-                <Text style={styles.completedHintText}>Completed</Text>
-              </View>
+              <Pressable
+                onPress={(e) => {
+                  e.stopPropagation();
+                  onShare?.();
+                }}
+                style={({ pressed }) => [styles.shareHintButton, pressed && { opacity: 0.7 }]}>
+                <Icon name="share" size={14} color={Theme.colors.text.primary} strokeWidth={1.5} />
+                <Text style={styles.shareHintText}>Share</Text>
+              </Pressable>
             ) : (
               <View style={styles.startHint}>
                 <Text style={styles.startHintText}>Tap to attempt</Text>
@@ -167,23 +155,85 @@ function ChallengeCard({
 }
 
 export default function ChallengesScreen() {
-  const { user } = useAuth();
+  const { user, userProfile } = useAuth();
   const [activeCategoryFilter, setActiveCategoryFilter] = useState<CategoryFilterType>('All');
   const [activeDifficultyFilter, setActiveDifficultyFilter] = useState<DifficultyFilterType>('All');
   const [activeCompletionFilter, setActiveCompletionFilter] = useState<CompletionFilterType>('All');
   const [searchQuery, setSearchQuery] = useState('');
-  const [completedChallengeIds, setCompletedChallengeIds] = useState<Set<string>>(new Set());
+  const [completedChallengesMap, setCompletedChallengesMap] = useState<Map<string, Submission>>(new Map());
+  const [shareModalVisible, setShareModalVisible] = useState(false);
+  const [selectedShareChallenge, setSelectedShareChallenge] = useState<ShareableChallenge | null>(null);
+  const [challengeModalVisible, setChallengeModalVisible] = useState(false);
+  const [selectedChallenge, setSelectedChallenge] = useState<Challenge | null>(null);
 
-  // Subscribe to user's completed challenges
+  // Derived set for quick lookup
+  const completedChallengeIds = useMemo(() => {
+    return new Set(completedChallengesMap.keys());
+  }, [completedChallengesMap]);
+
+  // Subscribe to user's completed challenges with full data
   useEffect(() => {
     if (!user) return;
 
-    const unsubscribe = subscribeToCompletedChallenges(user.uid, (completedIds) => {
-      setCompletedChallengeIds(completedIds);
+    const unsubscribe = subscribeToCompletedChallengesWithData(user.uid, (completedMap) => {
+      setCompletedChallengesMap(completedMap);
     });
 
     return unsubscribe;
   }, [user]);
+
+  // Handle opening the challenge detail modal
+  const handleChallengePress = (challenge: Challenge) => {
+    setSelectedChallenge(challenge);
+    setChallengeModalVisible(true);
+  };
+
+  // Handle closing the challenge modal
+  const handleChallengeModalClose = () => {
+    setChallengeModalVisible(false);
+  };
+
+  // Handle attempt action from modal
+  const handleAttempt = () => {
+    if (!selectedChallenge) return;
+    setChallengeModalVisible(false);
+    router.push({
+      pathname: '/record-challenge',
+      params: {
+        challengeId: selectedChallenge.id,
+        challengeName: selectedChallenge.name,
+        challengeIcon: selectedChallenge.icon,
+        challengeMetric: selectedChallenge.metric,
+        proofType: selectedChallenge.proofType,
+      },
+    });
+  };
+
+  // Handle share from modal
+  const handleShareFromModal = () => {
+    if (!selectedChallenge) return;
+    const submission = completedChallengesMap.get(selectedChallenge.id);
+    if (!submission) return;
+
+    setChallengeModalVisible(false);
+    handleShare(selectedChallenge, submission);
+  };
+
+  // Handle opening share modal for a challenge
+  const handleShare = (challenge: Challenge, submission: Submission) => {
+    const shareableChallenge: ShareableChallenge = {
+      name: challenge.name,
+      icon: challenge.icon,
+      category: challenge.category,
+      resultValue: submission.resultValue,
+      completedAt: submission.createdAt?.toDate?.() || new Date(),
+      userName: userProfile?.displayName || 'Type3 Athlete',
+      userLevel: userProfile?.completedChallenges || 1,
+      difficulty: challenge.difficulty,
+    };
+    setSelectedShareChallenge(shareableChallenge);
+    setShareModalVisible(true);
+  };
 
   const filteredChallenges = useMemo(() => {
     let filtered = challenges;
@@ -395,18 +445,43 @@ export default function ChallengesScreen() {
               )}
             </View>
           ) : (
-            filteredChallenges.map((challenge, index) => (
-              <ChallengeCard
-                key={challenge.id}
-                challenge={challenge}
-                index={index}
-                isCompleted={completedChallengeIds.has(challenge.id)}
-              />
-            ))
+            filteredChallenges.map((challenge, index) => {
+              const isCompleted = completedChallengeIds.has(challenge.id);
+              const submission = completedChallengesMap.get(challenge.id);
+              return (
+                <ChallengeCard
+                  key={challenge.id}
+                  challenge={challenge}
+                  index={index}
+                  isCompleted={isCompleted}
+                  submission={submission}
+                  onPress={() => handleChallengePress(challenge)}
+                  onShare={isCompleted && submission ? () => handleShare(challenge, submission) : undefined}
+                />
+              );
+            })
           )}
 
           <View style={{ height: 40 }} />
         </ScrollView>
+
+        {/* Challenge Detail Modal */}
+        <ChallengeModal
+          visible={challengeModalVisible}
+          challenge={selectedChallenge}
+          isCompleted={selectedChallenge ? completedChallengeIds.has(selectedChallenge.id) : false}
+          submission={selectedChallenge ? completedChallengesMap.get(selectedChallenge.id) : undefined}
+          onClose={handleChallengeModalClose}
+          onAttempt={handleAttempt}
+          onShare={handleShareFromModal}
+        />
+
+        {/* Share Modal */}
+        <ShareModal
+          visible={shareModalVisible}
+          onClose={() => setShareModalVisible(false)}
+          challenge={selectedShareChallenge}
+        />
       </SafeAreaView>
     </View>
   );
@@ -685,6 +760,22 @@ const styles = StyleSheet.create({
     fontFamily: Theme.typography.fontFamily.light,
     fontSize: Theme.typography.size.xs,
     color: Theme.colors.success,
+    letterSpacing: Theme.typography.tracking.wide,
+  },
+  shareHintButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: Theme.colors.cardElevated,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: Theme.radius.full,
+    ...Theme.borders.thin,
+  },
+  shareHintText: {
+    fontFamily: Theme.typography.fontFamily.regular,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.primary,
     letterSpacing: Theme.typography.tracking.wide,
   },
 });

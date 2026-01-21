@@ -5,7 +5,6 @@ import {
   Text,
   View,
   Dimensions,
-  Alert,
   TextInput,
   ScrollView,
   ActivityIndicator,
@@ -15,12 +14,22 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { CameraView, CameraType, useCameraPermissions, useMicrophonePermissions } from 'expo-camera';
 import { Video, ResizeMode } from 'expo-av';
 import * as ImagePicker from 'expo-image-picker';
-import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  useSharedValue,
+  useAnimatedStyle,
+  withRepeat,
+  withTiming,
+  withSequence,
+  Easing,
+} from 'react-native-reanimated';
 import { PercentileModal } from '@/components/PercentileModal';
 import { isStrengthChallenge, isRunningChallenge } from '@/utils/percentile-calculator';
 import { Theme } from '@/constants/theme';
 import { Icon, getIconFromEmoji } from '@/components/Icon';
 import { useAuth } from '@/context/AuthContext';
+import { useAlert } from '@/context/AlertContext';
 import { uploadVideo } from '@/services/storage';
 import { createSubmission } from '@/services/firestore';
 
@@ -53,12 +62,22 @@ export default function RecordChallengeScreen() {
   const [uploadProgress, setUploadProgress] = useState(0);
 
   const { user } = useAuth();
+  const { showError } = useAlert();
   const cameraRef = useRef<CameraView>(null);
   const insets = useSafeAreaInsets();
 
   const hasPercentileSupport = isStrengthChallenge(params.challengeName || '') !== null ||
     isRunningChallenge(params.challengeName || '') !== null;
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Pulse animation for recording indicator
+  const pulseOpacity = useSharedValue(1);
+  const pulseScale = useSharedValue(1);
+
+  const pulseAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: pulseOpacity.value,
+    transform: [{ scale: pulseScale.value }],
+  }));
 
   useEffect(() => {
     return () => {
@@ -67,6 +86,31 @@ export default function RecordChallengeScreen() {
       }
     };
   }, []);
+
+  // Start/stop pulse animation when recording state changes
+  useEffect(() => {
+    if (recordingState === 'recording') {
+      pulseOpacity.value = withRepeat(
+        withSequence(
+          withTiming(0.5, { duration: 800, easing: Easing.inOut(Easing.ease) }),
+          withTiming(1, { duration: 800, easing: Easing.inOut(Easing.ease) })
+        ),
+        -1,
+        false
+      );
+      pulseScale.value = withRepeat(
+        withSequence(
+          withTiming(1.05, { duration: 800, easing: Easing.inOut(Easing.ease) }),
+          withTiming(1, { duration: 800, easing: Easing.inOut(Easing.ease) })
+        ),
+        -1,
+        false
+      );
+    } else {
+      pulseOpacity.value = withTiming(1, { duration: 200 });
+      pulseScale.value = withTiming(1, { duration: 200 });
+    }
+  }, [recordingState]);
 
   const requestPermissions = async () => {
     const camera = await requestCameraPermission();
@@ -160,17 +204,17 @@ export default function RecordChallengeScreen() {
 
   const submitChallenge = async () => {
     if (!resultValue.trim()) {
-      Alert.alert('Missing Result', 'Please enter your result (weight/time/reps)');
+      showError('Missing Result', 'Please enter your result (weight/time/reps)');
       return;
     }
 
     if (!user) {
-      Alert.alert('Not Signed In', 'Please sign in to submit challenges');
+      showError('Not Signed In', 'Please sign in to submit challenges');
       return;
     }
 
     if (!mediaUri) {
-      Alert.alert(
+      showError(
         isVideoProof ? 'No Video' : 'No Screenshot',
         isVideoProof ? 'Please record or upload a video' : 'Please take or upload a screenshot'
       );
@@ -202,7 +246,7 @@ export default function RecordChallengeScreen() {
       setRecordingState('submitted');
     } catch (error: any) {
       console.error('Submission error:', error);
-      Alert.alert('Upload Failed', error.message || 'Failed to submit challenge. Please try again.');
+      showError('Upload Failed', error.message || 'Failed to submit challenge. Please try again.');
       setRecordingState('preview');
     }
   };
@@ -294,7 +338,7 @@ export default function RecordChallengeScreen() {
 
             <Pressable
               style={({ pressed }) => [styles.doneButton, pressed && { opacity: 0.8 }]}
-              onPress={() => router.replace('/challenges')}>
+              onPress={() => router.back()}>
               <Text style={styles.doneButtonText}>DONE</Text>
             </Pressable>
 
@@ -488,75 +532,105 @@ export default function RecordChallengeScreen() {
         facing={facing}
         mode="video">
 
-        <View style={[styles.cameraOverlay, { paddingTop: insets.top + 10, paddingBottom: insets.bottom + 10 }]}>
+        <View style={[styles.cameraOverlay, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 20 }]}>
           {/* Top Controls */}
           <View style={styles.topControls}>
-            <Pressable onPress={() => router.back()} style={styles.closeButton}>
-              <Icon name="x" size={20} color="#fff" strokeWidth={1.5} />
+            <Pressable
+              onPress={() => router.back()}
+              style={({ pressed }) => [styles.closeButton, pressed && { opacity: 0.7 }]}>
+              <Icon name="x" size={20} color="#FFFFFF" strokeWidth={1.5} />
             </Pressable>
 
-            {recordingState === 'recording' && (
-              <View style={styles.recordingIndicator}>
+            {recordingState === 'recording' ? (
+              <Animated.View style={[styles.recordingIndicator, pulseAnimatedStyle]}>
                 <View style={styles.recordingDot} />
                 <Text style={styles.recordingTime}>{formatDuration(recordingDuration)}</Text>
-              </View>
+              </Animated.View>
+            ) : (
+              <View style={styles.topCenterPlaceholder} />
             )}
 
-            <Pressable
-              onPress={() => setFacing(facing === 'back' ? 'front' : 'back')}
-              style={styles.flipButton}>
-              <Icon name="refresh" size={22} color="#fff" strokeWidth={1.5} />
-            </Pressable>
+            <View style={styles.topRightPlaceholder} />
           </View>
 
-          {/* Challenge Badge */}
-          <View style={styles.challengeBadge}>
-            <Icon
-              name={getIconFromEmoji(params.challengeIcon || '')}
-              size={22}
-              color="#fff"
-              strokeWidth={1.5}
-            />
-            <Text style={styles.challengeBadgeName}>{params.challengeName}</Text>
-            <View style={styles.proofTypeIndicator}>
-              <Icon name="video" size={12} color="#fff" strokeWidth={1.5} />
-              <Text style={styles.proofTypeIndicatorText}>Video</Text>
+          {/* Challenge Badge - Centered */}
+          <View style={styles.challengeBadgeContainer}>
+            <View style={styles.challengeBadge}>
+              <Icon
+                name={getIconFromEmoji(params.challengeIcon || '')}
+                size={20}
+                color="#FFFFFF"
+                strokeWidth={1.5}
+              />
+              <Text style={styles.challengeBadgeName}>{params.challengeName}</Text>
             </View>
           </View>
 
-          {/* Bottom Controls */}
-          <View style={styles.bottomControls}>
+          {/* Bottom Section */}
+          <View style={styles.bottomSection}>
+            {/* Instructions */}
             {recordingState === 'ready' && (
-              <Pressable onPress={pickVideo} style={styles.galleryButton}>
-                <Icon name="upload" size={28} color="#fff" strokeWidth={1.5} />
-                <Text style={styles.galleryLabel}>Upload</Text>
-              </Pressable>
-            )}
-
-            <Pressable
-              onPress={recordingState === 'recording' ? stopRecording : startRecording}
-              style={styles.recordButtonOuter}>
-              <View style={[
-                styles.recordButtonInner,
-                recordingState === 'recording' && styles.recordButtonRecording,
-              ]} />
-            </Pressable>
-
-            {recordingState === 'ready' && (
-              <View style={styles.placeholderButton} />
+              <Text style={styles.instructions}>
+                Record yourself completing the challenge
+              </Text>
             )}
             {recordingState === 'recording' && (
-              <View style={styles.recordingHint}>
-                <Text style={styles.recordingHintText}>Tap to stop</Text>
-              </View>
+              <Text style={styles.instructions}>
+                Tap to stop recording
+              </Text>
+            )}
+
+            {/* Bottom Controls */}
+            <View style={styles.bottomControls}>
+              {/* Gallery Button */}
+              <Pressable
+                onPress={pickVideo}
+                style={({ pressed }) => [
+                  styles.controlButton,
+                  pressed && { opacity: 0.7 },
+                  recordingState === 'recording' && styles.controlButtonHidden,
+                ]}
+                disabled={recordingState === 'recording'}>
+                <View style={styles.controlButtonInner}>
+                  <Icon name="image" size={24} color="#FFFFFF" strokeWidth={1.5} />
+                </View>
+                <Text style={styles.controlButtonLabel}>Gallery</Text>
+              </Pressable>
+
+              {/* Record Button */}
+              <Pressable
+                onPress={recordingState === 'recording' ? stopRecording : startRecording}
+                style={({ pressed }) => [
+                  styles.recordButtonOuter,
+                  pressed && { transform: [{ scale: 0.95 }] },
+                ]}>
+                <View style={[
+                  styles.recordButtonInner,
+                  recordingState === 'recording' && styles.recordButtonRecording,
+                ]} />
+              </Pressable>
+
+              {/* Flip Camera Button */}
+              <Pressable
+                onPress={() => setFacing(facing === 'back' ? 'front' : 'back')}
+                style={({ pressed }) => [
+                  styles.controlButton,
+                  pressed && { opacity: 0.7 },
+                  recordingState === 'recording' && styles.controlButtonHidden,
+                ]}
+                disabled={recordingState === 'recording'}>
+                <View style={styles.controlButtonInner}>
+                  <Icon name="refresh" size={24} color="#FFFFFF" strokeWidth={1.5} />
+                </View>
+                <Text style={styles.controlButtonLabel}>Flip</Text>
+              </Pressable>
+            </View>
+
+            {/* Max Duration Hint */}
+            {recordingState === 'ready' && (
+              <Text style={styles.durationHint}>Max 2 minutes</Text>
             )}
           </View>
-
-          {recordingState === 'ready' && (
-            <Text style={[styles.instructions, { marginBottom: 10 }]}>
-              Record yourself completing the challenge. Max 2 minutes.
-            </Text>
-          )}
         </View>
       </CameraView>
     </View>
@@ -582,118 +656,144 @@ const styles = StyleSheet.create({
   cameraOverlay: {
     flex: 1,
     justifyContent: 'space-between',
+    backgroundColor: 'rgba(0, 0, 0, 0.15)',
   },
   topControls: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: 24,
   },
   closeButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  topCenterPlaceholder: {
+    width: 100,
+    height: 40,
+  },
+  topRightPlaceholder: {
+    width: 48,
+    height: 48,
   },
   recordingIndicator: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Theme.colors.error,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    gap: 8,
-  },
-  recordingDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: '#fff',
-  },
-  recordingTime: {
-    color: '#fff',
-    fontSize: 16,
-    fontFamily: Theme.typography.fontFamily.regular,
-  },
-  flipButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  challengeBadge: {
-    alignSelf: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.7)',
+    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
     paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 30,
+    paddingVertical: 10,
+    borderRadius: 24,
     gap: 10,
   },
+  recordingDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#FF3B30',
+  },
+  recordingTime: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontFamily: Theme.typography.fontFamily.light,
+    letterSpacing: 2,
+  },
+  challengeBadgeContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  challengeBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+    paddingHorizontal: 24,
+    paddingVertical: 14,
+    borderRadius: 30,
+    gap: 12,
+  },
   challengeBadgeName: {
-    color: '#fff',
-    fontSize: 16,
-    fontFamily: Theme.typography.fontFamily.regular,
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontFamily: Theme.typography.fontFamily.light,
+    letterSpacing: 1,
+  },
+  bottomSection: {
+    alignItems: 'center',
+    gap: 24,
   },
   bottomControls: {
     flexDirection: 'row',
     justifyContent: 'center',
+    alignItems: 'flex-start',
+    gap: 56,
+  },
+  controlButton: {
     alignItems: 'center',
-    gap: 40,
+    gap: 10,
+    width: 70,
   },
-  galleryButton: {
-    alignItems: 'center',
-    gap: 4,
+  controlButtonHidden: {
+    opacity: 0,
   },
-  galleryLabel: {
-    color: '#fff',
-    fontSize: 12,
-    fontFamily: Theme.typography.fontFamily.light,
-  },
-  recordButtonOuter: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    borderWidth: 4,
-    borderColor: '#fff',
+  controlButtonInner: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
     justifyContent: 'center',
     alignItems: 'center',
   },
-  recordButtonInner: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: Theme.colors.error,
-  },
-  recordButtonRecording: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-  },
-  placeholderButton: {
-    width: 50,
-  },
-  recordingHint: {
-    position: 'absolute',
-    right: 40,
-  },
-  recordingHintText: {
-    color: 'rgba(255,255,255,0.7)',
+  controlButtonLabel: {
+    color: 'rgba(255, 255, 255, 0.8)',
     fontSize: 12,
     fontFamily: Theme.typography.fontFamily.light,
+    letterSpacing: 1,
+  },
+  recordButtonOuter: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    borderWidth: 3,
+    borderColor: '#FFFFFF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'transparent',
+  },
+  recordButtonInner: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: '#FFFFFF',
+  },
+  recordButtonRecording: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
+    backgroundColor: '#FF3B30',
   },
   instructions: {
-    color: 'rgba(255,255,255,0.7)',
-    fontSize: 14,
+    color: 'rgba(255, 255, 255, 0.7)',
+    fontSize: 15,
     fontFamily: Theme.typography.fontFamily.light,
     textAlign: 'center',
-    paddingHorizontal: 40,
-    paddingBottom: 20,
+    letterSpacing: 0.5,
+  },
+  durationHint: {
+    color: 'rgba(255, 255, 255, 0.4)',
+    fontSize: 12,
+    fontFamily: Theme.typography.fontFamily.light,
+    letterSpacing: 1,
   },
 
   // Permission styles
