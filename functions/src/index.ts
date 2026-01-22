@@ -1,7 +1,9 @@
 /**
  * Type3 Cloud Functions
  *
- * Welcome Email Function - Sends a welcome email when a new user signs up
+ * - Welcome Email Function - Sends a welcome email when a new user signs up
+ * - Approval Email Function - Sends email when submission is approved
+ * - Push Notification Function - Sends push notification when submission is approved
  */
 
 import * as functions from 'firebase-functions';
@@ -10,6 +12,61 @@ import sgMail from '@sendgrid/mail';
 
 // Initialize Firebase Admin
 admin.initializeApp();
+
+// Expo Push Notification endpoint
+const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
+
+/**
+ * Send an Expo push notification
+ */
+async function sendExpoPushNotification(
+  pushToken: string,
+  title: string,
+  body: string,
+  data?: Record<string, unknown>
+): Promise<{ success: boolean; error?: string }> {
+  // Validate Expo push token format
+  if (!pushToken || !pushToken.startsWith('ExponentPushToken[')) {
+    functions.logger.warn('Invalid Expo push token format:', pushToken);
+    return { success: false, error: 'Invalid push token format' };
+  }
+
+  const message = {
+    to: pushToken,
+    sound: 'default',
+    title,
+    body,
+    data: data || {},
+    badge: 1,
+  };
+
+  try {
+    const response = await fetch(EXPO_PUSH_URL, {
+      method: 'POST',
+      headers: {
+        'Accept': 'application/json',
+        'Accept-Encoding': 'gzip, deflate',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(message),
+    });
+
+    const result = await response.json();
+
+    if (result.data && result.data.status === 'ok') {
+      functions.logger.info('Push notification sent successfully');
+      return { success: true };
+    } else if (result.data && result.data.status === 'error') {
+      functions.logger.error('Push notification error:', result.data.message);
+      return { success: false, error: result.data.message };
+    }
+
+    return { success: true };
+  } catch (error: any) {
+    functions.logger.error('Error sending push notification:', error);
+    return { success: false, error: error.message };
+  }
+}
 
 // Initialize SendGrid with API key from environment config
 const SENDGRID_API_KEY = process.env.SENDGRID_API_KEY || '';
@@ -182,7 +239,7 @@ export const sendWelcomeEmail = functions.auth.user().onCreate(async (user) => {
 });
 
 /**
- * Cloud Function: Send submission approved email
+ * Cloud Function: Send submission approved notifications (email + push)
  * Triggers when a submission document is updated with status 'approved'
  */
 export const sendApprovalEmail = functions.firestore
@@ -191,23 +248,17 @@ export const sendApprovalEmail = functions.firestore
     const before = change.before.data();
     const after = change.after.data();
 
-    // Only send email if status changed to 'approved'
+    // Only send notifications if status changed to 'approved'
     if (before.status === 'approved' || after.status !== 'approved') {
       return null;
     }
 
-    // Check if SendGrid API key is configured
-    if (!SENDGRID_API_KEY) {
-      functions.logger.error('SendGrid API key not configured');
-      return null;
-    }
-
-    // Get user profile to get email
+    // Get user profile to get email and push token
     const userId = after.userId;
     const userDoc = await admin.firestore().collection('users').doc(userId).get();
 
     if (!userDoc.exists) {
-      functions.logger.warn(`User ${userId} not found for approval email`);
+      functions.logger.warn(`User ${userId} not found for approval notifications`);
       return null;
     }
 
@@ -216,6 +267,36 @@ export const sendApprovalEmail = functions.firestore
     const displayName = userData?.displayName || 'Challenger';
     const challengeName = after.challengeName;
     const resultValue = after.resultValue;
+    const pushToken = userData?.pushToken;
+
+    // Send push notification (works even if app is closed)
+    if (pushToken) {
+      const pushResult = await sendExpoPushNotification(
+        pushToken,
+        'Challenge Approved! 🎉',
+        `Your "${challengeName}" submission (${resultValue}) has been approved!`,
+        {
+          type: 'approval',
+          submissionId: context.params.submissionId,
+          challengeName,
+          resultValue,
+        }
+      );
+
+      if (pushResult.success) {
+        functions.logger.info(`Push notification sent to user ${userId}`);
+      } else {
+        functions.logger.warn(`Failed to send push to user ${userId}: ${pushResult.error}`);
+      }
+    } else {
+      functions.logger.info(`User ${userId} has no push token, skipping push notification`);
+    }
+
+    // Check if SendGrid API key is configured for email
+    if (!SENDGRID_API_KEY) {
+      functions.logger.warn('SendGrid API key not configured, skipping email');
+      return { pushSent: !!pushToken };
+    }
 
     if (!email) {
       functions.logger.warn('User has no email address');
@@ -306,9 +387,9 @@ Type3 • 100 Challenges • Prove Yourself
     try {
       await sgMail.send(msg);
       functions.logger.info(`Approval email sent to ${email} for ${challengeName}`);
-      return { success: true };
+      return { emailSent: true, pushSent: !!pushToken };
     } catch (error: any) {
       functions.logger.error('Error sending approval email:', error);
-      return { success: false, error: error.message };
+      return { emailSent: false, pushSent: !!pushToken, error: error.message };
     }
   });

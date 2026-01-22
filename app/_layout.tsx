@@ -41,7 +41,7 @@ const ObsidianTheme = {
 
 // Navigation guard component
 function NavigationGuard({ children }: { children: React.ReactNode }) {
-  const { user, loading } = useAuth();
+  const { user, userProfile, loading } = useAuth();
   const { isComplete: onboardingComplete } = useOnboarding();
   const segments = useSegments();
   const router = useRouter();
@@ -71,6 +71,7 @@ function NavigationGuard({ children }: { children: React.ReactNode }) {
 
     const inAuthGroup = segments[0] === 'login' || segments[0] === 'signup';
     const inOnboarding = segments[0] === 'onboarding';
+    const inDivisionSelection = segments[0] === 'select-division';
 
     // If onboarding not complete, redirect to onboarding
     if (!onboardingComplete && !inOnboarding) {
@@ -82,10 +83,18 @@ function NavigationGuard({ children }: { children: React.ReactNode }) {
     if (onboardingComplete && !user && !inAuthGroup && !inOnboarding) {
       router.replace('/login');
     } else if (user && inAuthGroup) {
-      // User is signed in but on auth screen, redirect to home
-      router.replace('/(tabs)');
+      // User is signed in but on auth screen
+      // Check if user needs to select division
+      if (userProfile && !userProfile.division) {
+        router.replace('/select-division');
+      } else {
+        router.replace('/(tabs)');
+      }
+    } else if (user && userProfile && !userProfile.division && !inDivisionSelection && !inAuthGroup) {
+      // User is signed in but hasn't selected a division yet
+      router.replace('/select-division');
     }
-  }, [user, loading, segments, onboardingComplete]);
+  }, [user, userProfile, loading, segments, onboardingComplete]);
 
   if (loading || onboardingComplete === null) {
     return (
@@ -124,6 +133,7 @@ function RootLayoutContent() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="login" options={{ headerShown: false }} />
           <Stack.Screen name="signup" options={{ headerShown: false }} />
+          <Stack.Screen name="select-division" options={{ headerShown: false }} />
           <Stack.Screen name="challenges" options={{ headerShown: false }} />
           <Stack.Screen name="leaderboard" options={{ headerShown: false }} />
           <Stack.Screen name="profile" options={{ headerShown: false }} />

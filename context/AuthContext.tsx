@@ -208,6 +208,17 @@ export function AuthProvider({ children }: AuthProviderProps) {
   // Sign out
   const signOut = async () => {
     try {
+      // Clear push token from Firestore before signing out
+      // This prevents notifications from being sent to this device for this user
+      if (user) {
+        try {
+          await updatePushToken(user.uid, null);
+        } catch (tokenError) {
+          // Don't block sign out if token cleanup fails
+          console.warn('Failed to clear push token:', tokenError);
+        }
+      }
+
       await firebaseSignOut(auth);
       setUserProfile(null);
     } catch (error: any) {

@@ -14,14 +14,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
 import { Theme } from '@/constants/theme';
-import { Icon, IconName } from '@/components/Icon';
+import { Icon } from '@/components/Icon';
 import { useAuth } from '@/context/AuthContext';
 import { subscribeToLeaderboard } from '@/services/firestore';
-import { LeaderboardEntry } from '@/types/firebase';
+import { LeaderboardEntry, Division } from '@/types/firebase';
 
 const { width } = Dimensions.get('window');
-
-type FilterType = 'all' | 'strength' | 'cardio' | 'bodyweight';
 
 interface LeaderboardUser {
   id: string;
@@ -29,19 +27,10 @@ interface LeaderboardUser {
   avatar: string;
   photoURL?: string;
   totalCompleted: number;
-  strengthCompleted: number;
-  cardioCompleted: number;
-  bodyweightCompleted: number;
   streak: number;
+  division?: Division;
   isCurrentUser?: boolean;
 }
-
-const filters: { key: FilterType; label: string; icon: IconName }[] = [
-  { key: 'all', label: 'All', icon: 'trophy' },
-  { key: 'strength', label: 'Strength', icon: 'dumbbell' },
-  { key: 'cardio', label: 'Cardio', icon: 'footprints' },
-  { key: 'bodyweight', label: 'Bodyweight', icon: 'activity' },
-];
 
 function PodiumUser({ user, rank, delay, onPress }: { user: LeaderboardUser; rank: 1 | 2 | 3; delay: number; onPress: () => void }) {
   const heights = { 1: 120, 2: 90, 3: 70 };
@@ -124,11 +113,11 @@ function LeaderboardRow({ user, rank, index }: { user: LeaderboardUser; rank: nu
 }
 
 export default function LeaderboardScreen() {
-  const [activeFilter, setActiveFilter] = useState<FilterType>('all');
+  const [activeDivision, setActiveDivision] = useState<Division | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [leaderboardData, setLeaderboardData] = useState<LeaderboardEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const { user } = useAuth();
+  const { user, userProfile } = useAuth();
 
   useEffect(() => {
     const unsubscribe = subscribeToLeaderboard((data) => {
@@ -146,10 +135,8 @@ export default function LeaderboardScreen() {
       avatar: entry.avatar,
       photoURL: entry.photoURL,
       totalCompleted: entry.completedChallenges,
-      strengthCompleted: 0,
-      cardioCompleted: 0,
-      bodyweightCompleted: 0,
       streak: entry.streak,
+      division: entry.division,
       isCurrentUser: entry.id === user?.uid,
     }));
   }, [leaderboardData, user]);
@@ -157,27 +144,22 @@ export default function LeaderboardScreen() {
   const filteredAndSortedUsers = useMemo(() => {
     let filtered = [...users];
 
+    // Filter by division
+    if (activeDivision !== 'all') {
+      filtered = filtered.filter(u => u.division === activeDivision);
+    }
+
     if (searchQuery) {
       filtered = filtered.filter(u =>
         u.username.toLowerCase().includes(searchQuery.toLowerCase())
       );
     }
 
-    filtered.sort((a, b) => {
-      switch (activeFilter) {
-        case 'strength':
-          return b.strengthCompleted - a.strengthCompleted;
-        case 'cardio':
-          return b.cardioCompleted - a.cardioCompleted;
-        case 'bodyweight':
-          return b.bodyweightCompleted - a.bodyweightCompleted;
-        default:
-          return b.totalCompleted - a.totalCompleted;
-      }
-    });
+    // Sort by total completed (descending)
+    filtered.sort((a, b) => b.totalCompleted - a.totalCompleted);
 
     return filtered;
-  }, [users, activeFilter, searchQuery]);
+  }, [users, activeDivision, searchQuery]);
 
   const top3 = filteredAndSortedUsers.slice(0, 3);
   const rest = filteredAndSortedUsers.slice(3);
@@ -257,28 +239,43 @@ export default function LeaderboardScreen() {
           </View>
         </Animated.View>
 
-        {/* Filters */}
-        <Animated.View entering={FadeInDown.delay(200).duration(400)} style={styles.filtersContainer}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
-            {filters.map((filter) => (
-              <Pressable
-                key={filter.key}
-                onPress={() => setActiveFilter(filter.key)}
-                style={({ pressed }) => [pressed && { opacity: 0.8 }]}>
-                <View style={[styles.filterPill, activeFilter === filter.key && styles.filterPillActive]}>
-                  <Icon
-                    name={filter.icon}
-                    size={14}
-                    color={activeFilter === filter.key ? Theme.colors.text.inverse : Theme.colors.text.secondary}
-                    strokeWidth={1.5}
-                  />
-                  <Text style={[styles.filterText, activeFilter === filter.key && styles.filterTextActive]}>
-                    {filter.label}
-                  </Text>
-                </View>
-              </Pressable>
-            ))}
-          </ScrollView>
+        {/* Division Toggle */}
+        <Animated.View entering={FadeInDown.delay(150).duration(400)} style={styles.divisionContainer}>
+          <View style={styles.divisionToggle}>
+            <Pressable
+              onPress={() => setActiveDivision('all')}
+              style={({ pressed }) => [styles.divisionPressable, pressed && { opacity: 0.8 }]}>
+              <View style={[styles.divisionButton, activeDivision === 'all' && styles.divisionButtonActive]}>
+                <Text style={[styles.divisionText, activeDivision === 'all' && styles.divisionTextActive]}>All</Text>
+              </View>
+            </Pressable>
+            <Pressable
+              onPress={() => setActiveDivision('open')}
+              style={({ pressed }) => [styles.divisionPressable, pressed && { opacity: 0.8 }]}>
+              <View style={[styles.divisionButton, activeDivision === 'open' && styles.divisionButtonActive]}>
+                <Icon
+                  name="users"
+                  size={14}
+                  color={activeDivision === 'open' ? Theme.colors.text.inverse : Theme.colors.text.secondary}
+                  strokeWidth={1.5}
+                />
+                <Text style={[styles.divisionText, activeDivision === 'open' && styles.divisionTextActive]}>Open</Text>
+              </View>
+            </Pressable>
+            <Pressable
+              onPress={() => setActiveDivision('womens')}
+              style={({ pressed }) => [styles.divisionPressable, pressed && { opacity: 0.8 }]}>
+              <View style={[styles.divisionButton, activeDivision === 'womens' && styles.divisionButtonActive]}>
+                <Icon
+                  name="sparkles"
+                  size={14}
+                  color={activeDivision === 'womens' ? Theme.colors.text.inverse : Theme.colors.text.secondary}
+                  strokeWidth={1.5}
+                />
+                <Text style={[styles.divisionText, activeDivision === 'womens' && styles.divisionTextActive]}>Women's</Text>
+              </View>
+            </Pressable>
+          </View>
         </Animated.View>
 
         <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false} keyboardDismissMode="on-drag">
@@ -427,34 +424,39 @@ const styles = StyleSheet.create({
     color: Theme.colors.text.primary,
     fontSize: Theme.typography.size.base,
   },
-  filtersContainer: {
+  divisionContainer: {
+    paddingHorizontal: 20,
     marginBottom: 20,
   },
-  filters: {
-    paddingHorizontal: 20,
-    gap: 10,
-  },
-  filterPill: {
+  divisionToggle: {
     flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: Theme.radius.full,
-    gap: 8,
     backgroundColor: Theme.colors.card,
+    borderRadius: Theme.radius.lg,
+    padding: 4,
     ...Theme.borders.thin,
   },
-  filterPillActive: {
-    backgroundColor: Theme.colors.accent,
-    borderColor: Theme.colors.accent,
+  divisionPressable: {
+    flex: 1,
   },
-  filterText: {
-    fontFamily: Theme.typography.fontFamily.light,
+  divisionButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: Theme.radius.md,
+    gap: 6,
+  },
+  divisionButtonActive: {
+    backgroundColor: Theme.colors.accent,
+  },
+  divisionText: {
+    fontFamily: Theme.typography.fontFamily.regular,
     color: Theme.colors.text.secondary,
     fontSize: Theme.typography.size.sm,
     letterSpacing: Theme.typography.tracking.wide,
   },
-  filterTextActive: {
+  divisionTextActive: {
     color: Theme.colors.text.inverse,
   },
   scrollView: {

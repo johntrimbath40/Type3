@@ -46,7 +46,8 @@ export default function SignupScreen() {
     setLoading(true);
     try {
       await signUp(email.trim(), password, displayName.trim());
-      router.replace('/(tabs)');
+      // Navigate to division selection after signup
+      router.replace('/select-division');
     } catch (error: any) {
       showError('Sign Up Failed', error.message);
     } finally {

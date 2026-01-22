@@ -61,7 +61,7 @@ export default function RecordChallengeScreen() {
   const [showPercentileModal, setShowPercentileModal] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
 
-  const { user } = useAuth();
+  const { user, userProfile } = useAuth();
   const { showError } = useAlert();
   const cameraRef = useRef<CameraView>(null);
   const insets = useSafeAreaInsets();
@@ -241,6 +241,7 @@ export default function RecordChallengeScreen() {
         proofType: params.proofType || 'video',
         resultValue: resultValue.trim(),
         notes: notes.trim(),
+        division: userProfile?.division,
       });
 
       setRecordingState('submitted');

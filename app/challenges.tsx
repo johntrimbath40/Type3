@@ -12,7 +12,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Theme } from '@/constants/theme';
 import { Icon, IconName, categoryIcons, getIconFromEmoji } from '@/components/Icon';
-import { challenges, Challenge, Difficulty, Category } from '@/constants/challenges-2';
+import { challenges, Challenge, Difficulty, Category, getChallengeTarget } from '@/constants/challenges-2';
 import { useAuth } from '@/context/AuthContext';
 import { subscribeToCompletedChallengesWithData } from '@/services/firestore';
 import ShareModal, { ShareableChallenge } from '@/components/ShareModal';
@@ -58,6 +58,7 @@ function ChallengeCard({
   index,
   isCompleted,
   submission,
+  target,
   onPress,
   onShare,
 }: {
@@ -65,6 +66,7 @@ function ChallengeCard({
   index: number;
   isCompleted: boolean;
   submission?: Submission;
+  target: string;
   onPress: () => void;
   onShare?: () => void;
 }) {
@@ -120,7 +122,7 @@ function ChallengeCard({
               </View>
             ) : (
               <View style={styles.metricContainer}>
-                <Text style={styles.metricValue}>{challenge.metric}</Text>
+                <Text style={styles.metricValue}>{target}</Text>
               </View>
             )}
           </View>
@@ -197,13 +199,15 @@ export default function ChallengesScreen() {
   const handleAttempt = () => {
     if (!selectedChallenge) return;
     setChallengeModalVisible(false);
+    const division = userProfile?.division || 'open';
+    const challengeTarget = getChallengeTarget(selectedChallenge, division);
     router.push({
       pathname: '/record-challenge',
       params: {
         challengeId: selectedChallenge.id,
         challengeName: selectedChallenge.name,
         challengeIcon: selectedChallenge.icon,
-        challengeMetric: selectedChallenge.metric,
+        challengeMetric: challengeTarget,
         proofType: selectedChallenge.proofType,
       },
     });
@@ -256,10 +260,11 @@ export default function ChallengesScreen() {
 
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase().trim();
+      const division = userProfile?.division || 'open';
       filtered = filtered.filter((c) =>
         c.name.toLowerCase().includes(query) ||
         c.description.toLowerCase().includes(query) ||
-        c.metric.toLowerCase().includes(query)
+        getChallengeTarget(c, division).toLowerCase().includes(query)
       );
     }
 
@@ -448,6 +453,8 @@ export default function ChallengesScreen() {
             filteredChallenges.map((challenge, index) => {
               const isCompleted = completedChallengeIds.has(challenge.id);
               const submission = completedChallengesMap.get(challenge.id);
+              const division = userProfile?.division || 'open';
+              const target = getChallengeTarget(challenge, division);
               return (
                 <ChallengeCard
                   key={challenge.id}
@@ -455,6 +462,7 @@ export default function ChallengesScreen() {
                   index={index}
                   isCompleted={isCompleted}
                   submission={submission}
+                  target={target}
                   onPress={() => handleChallengePress(challenge)}
                   onShare={isCompleted && submission ? () => handleShare(challenge, submission) : undefined}
                 />
@@ -471,6 +479,7 @@ export default function ChallengesScreen() {
           challenge={selectedChallenge}
           isCompleted={selectedChallenge ? completedChallengeIds.has(selectedChallenge.id) : false}
           submission={selectedChallenge ? completedChallengesMap.get(selectedChallenge.id) : undefined}
+          target={selectedChallenge ? getChallengeTarget(selectedChallenge, userProfile?.division || 'open') : undefined}
           onClose={handleChallengeModalClose}
           onAttempt={handleAttempt}
           onShare={handleShareFromModal}

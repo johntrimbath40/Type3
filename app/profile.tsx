@@ -22,7 +22,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useAlert } from '@/context/AlertContext';
 import { getUserSubmissions, updateUserProfile, ADMIN_EMAIL, getUserRank, getUserProfile, getPublicSubmissions, toggleSubmissionVisibility } from '@/services/firestore';
 import { uploadProfilePicture } from '@/services/storage';
-import { Submission, UserProfile } from '@/types/firebase';
+import { Submission, UserProfile, Division } from '@/types/firebase';
 import ShareModal, { ShareableChallenge } from '@/components/ShareModal';
 import VideoPlayerModal from '@/components/VideoPlayerModal';
 import MediaThumbnail from '@/components/MediaThumbnail';
@@ -118,6 +118,8 @@ export default function ProfileScreen() {
   const [weight, setWeight] = useState('');
   const [savingHeight, setSavingHeight] = useState(false);
   const [savingWeight, setSavingWeight] = useState(false);
+  const [editingDivision, setEditingDivision] = useState(false);
+  const [savingDivision, setSavingDivision] = useState(false);
   const [userRank, setUserRank] = useState<number>(0);
   const [viewedProfile, setViewedProfile] = useState<UserProfile | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(false);
@@ -243,6 +245,21 @@ export default function ProfileScreen() {
     }
   };
 
+  const handleChangeDivision = async (newDivision: Division) => {
+    if (!user) return;
+
+    setSavingDivision(true);
+    try {
+      await updateUserProfile(user.uid, { division: newDivision });
+      await refreshUserProfile();
+      setEditingDivision(false);
+    } catch (error: any) {
+      showError('Error', 'Failed to save division');
+    } finally {
+      setSavingDivision(false);
+    }
+  };
+
   const handlePlayVideo = (submission: Submission) => {
     setSelectedSubmission(submission);
     setShowVideoModal(true);
@@ -332,6 +349,7 @@ export default function ProfileScreen() {
     instagramHandle: displayProfile?.instagramHandle || null,
     height: displayProfile?.height || null,
     weight: displayProfile?.weight || null,
+    division: displayProfile?.division || 'open',
   };
 
   const toggleSection = (section: 'approved' | 'pending' | 'rejected') => {
@@ -404,6 +422,96 @@ export default function ProfileScreen() {
                   </View>
                 </Pressable>
                 <Text style={styles.username}>{profile.username}</Text>
+
+                {/* Division Badge */}
+                {isViewingOther ? (
+                  // Viewing another user - just show their division
+                  <View style={styles.divisionBadge}>
+                    <Icon
+                      name={profile.division === 'womens' ? 'sparkles' : 'users'}
+                      size={12}
+                      color={Theme.colors.accent}
+                      strokeWidth={1.5}
+                    />
+                    <Text style={styles.divisionBadgeText}>
+                      {profile.division === 'womens' ? "Women's Division" : 'Open Division'}
+                    </Text>
+                  </View>
+                ) : editingDivision ? (
+                  <View style={styles.divisionEditContainer}>
+                    <Text style={styles.divisionEditLabel}>Select Division</Text>
+                    <View style={styles.divisionOptions}>
+                      <Pressable
+                        style={({ pressed }) => [
+                          styles.divisionOption,
+                          profile.division === 'open' && styles.divisionOptionSelected,
+                          pressed && { opacity: 0.7 },
+                        ]}
+                        onPress={() => handleChangeDivision('open')}
+                        disabled={savingDivision}>
+                        <Icon
+                          name="users"
+                          size={16}
+                          color={profile.division === 'open' ? Theme.colors.text.inverse : Theme.colors.text.primary}
+                          strokeWidth={1.5}
+                        />
+                        <Text style={[
+                          styles.divisionOptionText,
+                          profile.division === 'open' && styles.divisionOptionTextSelected,
+                        ]}>
+                          Open
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        style={({ pressed }) => [
+                          styles.divisionOption,
+                          profile.division === 'womens' && styles.divisionOptionSelected,
+                          pressed && { opacity: 0.7 },
+                        ]}
+                        onPress={() => handleChangeDivision('womens')}
+                        disabled={savingDivision}>
+                        {savingDivision && profile.division !== 'womens' ? (
+                          <ActivityIndicator size="small" color={Theme.colors.text.primary} />
+                        ) : (
+                          <>
+                            <Icon
+                              name="sparkles"
+                              size={16}
+                              color={profile.division === 'womens' ? Theme.colors.text.inverse : Theme.colors.text.primary}
+                              strokeWidth={1.5}
+                            />
+                            <Text style={[
+                              styles.divisionOptionText,
+                              profile.division === 'womens' && styles.divisionOptionTextSelected,
+                            ]}>
+                              Women's
+                            </Text>
+                          </>
+                        )}
+                      </Pressable>
+                    </View>
+                    <Pressable
+                      style={({ pressed }) => [styles.divisionCancelButton, pressed && { opacity: 0.7 }]}
+                      onPress={() => setEditingDivision(false)}>
+                      <Text style={styles.divisionCancelText}>Done</Text>
+                    </Pressable>
+                  </View>
+                ) : (
+                  <Pressable
+                    style={({ pressed }) => [styles.divisionBadge, pressed && { opacity: 0.7 }]}
+                    onPress={() => setEditingDivision(true)}>
+                    <Icon
+                      name={profile.division === 'womens' ? 'sparkles' : 'users'}
+                      size={12}
+                      color={Theme.colors.accent}
+                      strokeWidth={1.5}
+                    />
+                    <Text style={styles.divisionBadgeText}>
+                      {profile.division === 'womens' ? "Women's Division" : 'Open Division'}
+                    </Text>
+                    <Icon name="edit" size={10} color={Theme.colors.text.muted} strokeWidth={1.5} />
+                  </Pressable>
+                )}
 
                 {/* Instagram Handle */}
                 {isViewingOther ? (
@@ -1498,5 +1606,73 @@ const styles = StyleSheet.create({
     fontSize: Theme.typography.size.xs,
     color: Theme.colors.text.muted,
     marginTop: 12,
+  },
+
+  // Division Badge Styles
+  divisionBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 8,
+    marginBottom: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    backgroundColor: `${Theme.colors.accent}15`,
+    borderRadius: Theme.radius.full,
+    borderWidth: 1,
+    borderColor: `${Theme.colors.accent}30`,
+  },
+  divisionBadgeText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.accent,
+    letterSpacing: Theme.typography.tracking.wide,
+  },
+  divisionEditContainer: {
+    alignItems: 'center',
+    marginTop: 12,
+    marginBottom: 8,
+    gap: 12,
+  },
+  divisionEditLabel: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    letterSpacing: Theme.typography.tracking.widest,
+  },
+  divisionOptions: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  divisionOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    backgroundColor: Theme.colors.cardElevated,
+    borderRadius: Theme.radius.md,
+    ...Theme.borders.thin,
+  },
+  divisionOptionSelected: {
+    backgroundColor: Theme.colors.accent,
+    borderColor: Theme.colors.accent,
+  },
+  divisionOptionText: {
+    fontFamily: Theme.typography.fontFamily.regular,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.primary,
+  },
+  divisionOptionTextSelected: {
+    color: Theme.colors.text.inverse,
+  },
+  divisionCancelButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+  },
+  divisionCancelText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.muted,
   },
 });

@@ -9,6 +9,7 @@ interface ChallengeModalProps {
   challenge: Challenge | null;
   isCompleted: boolean;
   submission?: Submission;
+  target?: string; // Division-specific target
   onClose: () => void;
   onAttempt: () => void;
   onShare?: () => void;
@@ -34,11 +35,15 @@ export default function ChallengeModal({
   challenge,
   isCompleted,
   submission,
+  target,
   onClose,
   onAttempt,
   onShare,
 }: ChallengeModalProps) {
   if (!challenge) return null;
+
+  // Use the provided target or fall back to the open division target
+  const displayTarget = target || challenge.targetOpen;
 
   const iconName = getIconFromEmoji(challenge.icon);
   const difficultyColor = difficultyColors[challenge.difficulty];
@@ -91,7 +96,7 @@ export default function ChallengeModal({
                     <Icon name="target" size={16} color={Theme.colors.text.secondary} strokeWidth={1.5} />
                   </View>
                   <Text style={styles.detailLabel}>Target</Text>
-                  <Text style={styles.detailValue}>{challenge.metric}</Text>
+                  <Text style={styles.detailValue}>{displayTarget}</Text>
                 </View>
 
                 {/* Category */}

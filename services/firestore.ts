@@ -794,6 +794,7 @@ export async function getLeaderboard(limitCount: number = 50): Promise<Leaderboa
       avatar: data.avatar,
       completedChallenges: data.completedChallenges,
       streak: data.streak,
+      division: data.division,
       rank: index + 1,
     };
   }) as LeaderboardEntry[];
@@ -847,6 +848,7 @@ export function subscribeToLeaderboard(
           photoURL: data.photoURL || undefined,
           completedChallenges: data.completedChallenges || 0,
           streak: data.streak || 0,
+          division: data.division,
           rank: index + 1,
         };
       }) as LeaderboardEntry[];

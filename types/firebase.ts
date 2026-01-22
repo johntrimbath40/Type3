@@ -2,6 +2,9 @@
 
 import { Timestamp } from 'firebase/firestore';
 
+// Division type for users
+export type Division = 'open' | 'womens';
+
 // User profile stored in Firestore
 export interface UserProfile {
   id: string;
@@ -13,6 +16,7 @@ export interface UserProfile {
   instagramHandle?: string; // Instagram username
   height?: string; // User's height (e.g., "5'10\"" or "178 cm")
   weight?: string; // User's weight (e.g., "175 lbs" or "79 kg")
+  division?: Division; // User's competition division
   createdAt: Timestamp;
   completedChallenges: number;
   streak: number;
@@ -38,6 +42,7 @@ export interface Submission {
   notes: string;
   status: SubmissionStatus;
   isPublic: boolean; // Whether the submission video is publicly viewable (default true for approved)
+  division?: Division; // Division at time of submission (for historical data)
   createdAt: Timestamp;
   reviewedAt?: Timestamp;
   reviewedBy?: string;
@@ -54,6 +59,7 @@ export interface LeaderboardEntry {
   completedChallenges: number;
   rank: number;
   streak: number;
+  division?: Division; // User's competition division
 }
 
 // Create submission input (without auto-generated fields)
@@ -66,6 +72,7 @@ export interface CreateSubmissionInput {
   proofType: ProofType;
   resultValue: string;
   notes: string;
+  division?: Division; // Division at time of submission
 }
 
 // Create user profile input
@@ -73,6 +80,7 @@ export interface CreateUserProfileInput {
   email: string;
   displayName: string;
   avatar?: string;
+  division?: Division;
 }
 
 // Update user profile input
@@ -84,6 +92,7 @@ export interface UpdateUserProfileInput {
   instagramHandle?: string;
   height?: string;
   weight?: string;
+  division?: Division;
   completedChallenges?: number;
   streak?: number;
 }
