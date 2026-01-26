@@ -163,12 +163,25 @@ export default function SignupScreen() {
               </Pressable>
 
               <Text style={styles.termsText}>
-                By creating an account, you agree to our{' '}
+                By creating an account, you confirm you are at least 18 years old and agree to our{' '}
                 <Text
                   style={styles.termsLink}
-                  onPress={() => Linking.openURL('https://type3app.com/privacy.html')}>
+                  onPress={() => Linking.openURL('https://type3.app/terms.html')}>
+                  Terms of Service
+                </Text>
+                ,{' '}
+                <Text
+                  style={styles.termsLink}
+                  onPress={() => Linking.openURL('https://type3.app/privacy.html')}>
                   Privacy Policy
                 </Text>
+                , and{' '}
+                <Text
+                  style={styles.termsLink}
+                  onPress={() => Linking.openURL('https://type3.app/waiver.html')}>
+                  Liability Waiver
+                </Text>
+                .
               </Text>
 
               <View style={styles.loginPrompt}>

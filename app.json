@@ -54,8 +54,7 @@
           "photosPermission": "TYPE3 needs photo library access to upload video proof and profile pictures.",
           "cameraPermission": "TYPE3 needs camera access to record video proof of your challenge completions."
         }
-      ],
-      "@sentry/react-native"
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
