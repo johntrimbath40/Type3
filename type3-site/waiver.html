@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="TYPE3 Assumption of Risk and Liability Waiver - Important safety information for fitness challenge participants.">
+  <meta name="robots" content="noindex">
+
+  <!-- Favicon -->
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+
+  <title>Assumption of Risk & Liability Waiver - TYPE3</title>
+
+  <style>
+    /* CSS Reset */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    /* Theme Variables - Matching constants/theme.ts */
+    :root {
+      /* Colors */
+      --color-background: #000000;
+      --color-card: #0a0a0a;
+      --color-card-elevated: #0f0f0f;
+      --color-border: #1a1a1a;
+      --color-border-light: #252525;
+      --color-accent: #ffffff;
+      --color-accent-muted: rgba(255, 255, 255, 0.1);
+      --color-accent-subtle: rgba(255, 255, 255, 0.05);
+      --color-text-primary: #ffffff;
+      --color-text-secondary: #737373;
+      --color-text-muted: #404040;
+      --color-text-inverse: #000000;
+      --color-warning: #f59e0b;
+
+      /* Typography */
+      --font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-weight-light: 300;
+      --font-weight-regular: 400;
+      --font-weight-medium: 500;
+      --font-weight-semibold: 600;
+
+      /* Font sizes */
+      --font-size-xs: 10px;
+      --font-size-sm: 12px;
+      --font-size-base: 14px;
+      --font-size-md: 16px;
+      --font-size-lg: 18px;
+      --font-size-xl: 20px;
+      --font-size-2xl: 24px;
+      --font-size-3xl: 32px;
+
+      /* Letter spacing */
+      --tracking-tight: -0.5px;
+      --tracking-normal: 0;
+      --tracking-wide: 1px;
+      --tracking-wider: 2px;
+      --tracking-widest: 4px;
+      --tracking-logo: 8px;
+
+      /* Spacing */
+      --spacing-xs: 4px;
+      --spacing-sm: 8px;
+      --spacing-md: 12px;
+      --spacing-base: 16px;
+      --spacing-lg: 20px;
+      --spacing-xl: 24px;
+      --spacing-2xl: 32px;
+      --spacing-3xl: 40px;
+      --spacing-4xl: 48px;
+
+      /* Border radius */
+      --radius-sm: 4px;
+      --radius-md: 8px;
+      --radius-lg: 12px;
+      --radius-xl: 16px;
+    }
+
+    /* Base styles */
+    html {
+      font-size: 16px;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+      font-family: var(--font-family);
+      font-weight: var(--font-weight-light);
+      background-color: var(--color-background);
+      color: var(--color-text-primary);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Header */
+    .header {
+      padding: var(--spacing-xl);
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .header-inner {
+      max-width: 800px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .logo-link {
+      text-decoration: none;
+    }
+
+    .logo {
+      font-family: var(--font-family);
+      font-weight: var(--font-weight-light);
+      font-size: var(--font-size-xl);
+      letter-spacing: var(--tracking-logo);
+      color: var(--color-text-primary);
+    }
+
+    .back-link {
+      font-weight: var(--font-weight-light);
+      font-size: var(--font-size-sm);
+      color: var(--color-text-secondary);
+      text-decoration: none;
+      letter-spacing: var(--tracking-wide);
+      transition: color 0.2s ease;
+    }
+
+    .back-link:hover {
+      color: var(--color-text-primary);
+    }
+
+    /* Main content */
+    .content {
+      flex: 1;
+      max-width: 800px;
+      margin: 0 auto;
+      padding: var(--spacing-4xl) var(--spacing-xl);
+    }
+
+    .page-title {
+      font-weight: var(--font-weight-light);
+      font-size: var(--font-size-3xl);
+      letter-spacing: var(--tracking-wide);
+      color: var(--color-text-primary);
+      margin-bottom: var(--spacing-sm);
+    }
+
+    .last-updated {
+      font-weight: var(--font-weight-light);
+      font-size: var(--font-size-sm);
+      color: var(--color-text-muted);
+      letter-spacing: var(--tracking-wide);
+      margin-bottom: var(--spacing-2xl);
+    }
+
+    /* Warning box */
+    .warning-box {
+      background-color: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      border-radius: var(--radius-lg);
+      padding: var(--spacing-xl);
+      margin-bottom: var(--spacing-4xl);
+    }
+
+    .warning-box p {
+      color: var(--color-warning);
+      font-weight: var(--font-weight-medium);
+      font-size: var(--font-size-base);
+      line-height: 1.6;
+      margin: 0;
+    }
+
+    /* Sections */
+    .section {
+      margin-bottom: var(--spacing-4xl);
+    }
+
+    .section-title {
+      font-weight: var(--font-weight-medium);
+      font-size: var(--font-size-lg);
+      letter-spacing: var(--tracking-wide);
+      color: var(--color-text-primary);
+      margin-bottom: var(--spacing-base);
+      padding-bottom: var(--spacing-sm);
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .section-content {
+      font-weight: var(--font-weight-light);
+      font-size: var(--font-size-base);
+      line-height: 1.7;
+      color: var(--color-text-secondary);
+    }
+
+    .section-content p {
+      margin-bottom: var(--spacing-base);
+    }
+
+    .section-content ul {
+      margin-bottom: var(--spacing-base);
+      padding-left: var(--spacing-xl);
+    }
+
+    .section-content li {
+      margin-bottom: var(--spacing-sm);
+    }
+
+    .section-content strong {
+      font-weight: var(--font-weight-medium);
+      color: var(--color-text-primary);
+    }
+
+    .section-content a {
+      color: var(--color-text-primary);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .section-content a:hover {
+      text-decoration: none;
+    }
+
+    /* Highlight box */
+    .highlight-box {
+      background-color: var(--color-card);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-lg);
+      padding: var(--spacing-xl);
+      margin: var(--spacing-xl) 0;
+    }
+
+    .highlight-box p {
+      margin-bottom: var(--spacing-sm);
+    }
+
+    .highlight-box p:last-child {
+      margin-bottom: 0;
+    }
+
+    /* Contact box */
+    .contact-box {
+      background-color: var(--color-card);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-lg);
+      padding: var(--spacing-xl);
+      margin-top: var(--spacing-xl);
+    }
+
+    .contact-box p {
+      margin-bottom: var(--spacing-sm);
+    }
+
+    .contact-box p:last-child {
+      margin-bottom: 0;
+    }
+
+    /* Footer */
+    .footer {
+      padding: var(--spacing-xl);
+      text-align: center;
+      border-top: 1px solid var(--color-border);
+    }
+
+    .footer-copyright {
+      font-weight: var(--font-weight-light);
+      font-size: var(--font-size-xs);
+      color: var(--color-text-muted);
+      letter-spacing: var(--tracking-wide);
+    }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+      .content {
+        padding: var(--spacing-2xl) var(--spacing-base);
+      }
+
+      .page-title {
+        font-size: var(--font-size-2xl);
+      }
+    }
+
+    @media (max-width: 480px) {
+      .header-inner {
+        flex-direction: column;
+        gap: var(--spacing-base);
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Header -->
+  <header class="header">
+    <div class="header-inner">
+      <a href="/" class="logo-link">
+        <span class="logo">TYPE3</span>
+      </a>
+      <a href="/" class="back-link">&larr; Back to Home</a>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="content">
+    <h1 class="page-title">Assumption of Risk & Liability Waiver</h1>
+    <p class="last-updated">Last updated: January 26, 2025</p>
+
+    <div class="warning-box">
+      <p>PLEASE READ THIS DOCUMENT CAREFULLY. BY USING TYPE3 AND ATTEMPTING ANY CHALLENGES, YOU ARE AGREEING TO ASSUME ALL RISKS AND WAIVE CERTAIN LEGAL RIGHTS, INCLUDING THE RIGHT TO SUE.</p>
+    </div>
+
+    <section class="section">
+      <h2 class="section-title">Nature of Activities</h2>
+      <div class="section-content">
+        <p>
+          TYPE3 is a fitness challenge application that presents users with 100 athletic challenges across various categories including but not limited to:
+        </p>
+        <ul>
+          <li><strong>Strength:</strong> Weightlifting exercises such as bench press, squat, deadlift, and overhead press at various weights</li>
+          <li><strong>Endurance:</strong> Running events including 5K, 10K, half marathon, and marathon distances</li>
+          <li><strong>Calisthenics:</strong> Bodyweight exercises including pull-ups, push-ups, dips, and muscle-ups</li>
+          <li><strong>Explosive:</strong> Jumping, sprinting, and power-based activities</li>
+          <li><strong>Acrobatics:</strong> Advanced bodyweight movements requiring balance and coordination</li>
+        </ul>
+        <p>
+          These activities are inherently dangerous and carry significant risk of injury, including but not limited to muscle strains, joint injuries, bone fractures, spinal injuries, cardiac events, and in extreme cases, permanent disability or death.
+        </p>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">Assumption of Risk</h2>
+      <div class="section-content">
+        <p>
+          <strong>By using TYPE3 and attempting any challenges, you expressly acknowledge and agree that:</strong>
+        </p>
+        <ul>
+          <li>Physical exercise and athletic activities involve inherent risks of injury</li>
+          <li>You are voluntarily participating in these activities with full knowledge of the dangers involved</li>
+          <li>You assume full responsibility for any and all risks of injury, illness, or death that may result from your participation</li>
+          <li>TYPE3 does not provide supervision, instruction, or guidance on how to safely perform any challenges</li>
+          <li>You are solely responsible for determining whether you are physically capable of attempting any challenge</li>
+          <li>The challenge targets and difficulty levels are arbitrary goals and are not recommendations for what you should attempt</li>
+        </ul>
+
+        <div class="highlight-box">
+          <p><strong>You understand that attempting challenges beyond your current fitness level can result in serious injury or death.</strong></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">Medical Disclaimer</h2>
+      <div class="section-content">
+        <p>
+          <strong>TYPE3 is not a medical or fitness professional service.</strong> The challenges presented in the App are not personalized fitness recommendations.
+        </p>
+        <p>Before attempting any physical challenge, you should:</p>
+        <ul>
+          <li>Consult with a qualified physician to ensure you are physically capable of strenuous exercise</li>
+          <li>Consult with a qualified fitness professional to learn proper form and technique</li>
+          <li>Undergo appropriate training and conditioning before attempting advanced challenges</li>
+          <li>Use appropriate safety equipment and spotters when necessary</li>
+          <li>Exercise at a facility with proper equipment and emergency procedures</li>
+        </ul>
+        <p>
+          <strong>If you have any medical conditions, injuries, or are pregnant, you should not use this App without explicit clearance from your physician.</strong>
+        </p>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">Waiver and Release of Liability</h2>
+      <div class="section-content">
+        <p>
+          <strong>By using TYPE3, you agree to the following waiver and release:</strong>
+        </p>
+        <p>
+          I, the user, hereby RELEASE, WAIVE, DISCHARGE, AND COVENANT NOT TO SUE TYPE3, its owners, officers, directors, employees, agents, affiliates, successors, and assigns (collectively "Released Parties") from any and all liability, claims, demands, actions, and causes of action whatsoever, arising out of or related to any loss, damage, or injury, including death, that may be sustained by me, or to any property belonging to me, while using the TYPE3 application or attempting any challenges presented therein.
+        </p>
+        <p>
+          I understand and agree that this release includes any claims based on the negligence, action, or inaction of any of the Released Parties, and covers bodily injury (including death) and property damage, whether suffered before, during, or after my use of the App.
+        </p>
+        <p>
+          I further agree to INDEMNIFY AND HOLD HARMLESS the Released Parties from any loss, liability, damage, or costs, including court costs and attorneys' fees, that may be incurred due to my use of the App or my participation in any activities related thereto, whether caused by my negligence or otherwise.
+        </p>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">Your Responsibilities</h2>
+      <div class="section-content">
+        <p>By using TYPE3, you agree that you are solely responsible for:</p>
+        <ul>
+          <li>Assessing your own fitness level and physical capabilities</li>
+          <li>Determining which challenges, if any, are appropriate for you to attempt</li>
+          <li>Learning and using proper form and technique for all exercises</li>
+          <li>Using appropriate safety measures, including spotters and safety equipment</li>
+          <li>Exercising in a safe environment with proper equipment</li>
+          <li>Stopping immediately if you experience pain, discomfort, or any warning signs of injury</li>
+          <li>Seeking medical attention when necessary</li>
+          <li>Complying with all applicable laws and facility rules</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">No Guarantees or Warranties</h2>
+      <div class="section-content">
+        <p>
+          TYPE3 makes no representations or warranties regarding the safety, appropriateness, or effectiveness of any challenges. The challenges are presented as goals for entertainment and personal achievement purposes only.
+        </p>
+        <p>
+          We do not guarantee that completing any challenge will result in improved fitness, health, or athletic performance. We do not guarantee that the challenges are suitable for any particular user or purpose.
+        </p>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">Age Requirement</h2>
+      <div class="section-content">
+        <p>
+          You must be at least 18 years of age to use TYPE3 and attempt any challenges. If you are under 18, you may not use this App. By using the App, you represent and warrant that you are at least 18 years old.
+        </p>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">Severability</h2>
+      <div class="section-content">
+        <p>
+          If any provision of this waiver is held to be invalid or unenforceable, the remaining provisions shall continue in full force and effect. The invalid or unenforceable provision shall be modified to the minimum extent necessary to make it valid and enforceable while preserving the parties' original intent.
+        </p>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">Acknowledgment</h2>
+      <div class="section-content">
+        <p>
+          <strong>By creating an account and using TYPE3, you acknowledge that:</strong>
+        </p>
+        <ul>
+          <li>You have read and understand this Assumption of Risk and Liability Waiver</li>
+          <li>You are voluntarily giving up substantial legal rights, including the right to sue</li>
+          <li>You are at least 18 years of age and legally competent to agree to this waiver</li>
+          <li>You understand the risks involved in physical exercise and athletic activities</li>
+          <li>You accept full responsibility for your own safety and well-being</li>
+          <li>You agree to be bound by all terms of this waiver</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">Contact Us</h2>
+      <div class="section-content">
+        <p>
+          If you have any questions about this Assumption of Risk and Liability Waiver, please contact us:
+        </p>
+        <div class="contact-box">
+          <p><strong>Email:</strong> <a href="mailto:support@type3app.com">support@type3app.com</a></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <p class="footer-copyright">&copy; 2025 TYPE3. All rights reserved.</p>
+  </footer>
+</body>
+</html>

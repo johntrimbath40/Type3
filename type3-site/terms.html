@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="TYPE3 Terms of Service - Rules and guidelines for using the TYPE3 fitness challenge app.">
+  <meta name="robots" content="noindex">
+
+  <!-- Favicon -->
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+
+  <title>Terms of Service - TYPE3</title>
+
+  <style>
+    /* CSS Reset */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    /* Theme Variables - Matching constants/theme.ts */
+    :root {
+      /* Colors */
+      --color-background: #000000;
+      --color-card: #0a0a0a;
+      --color-card-elevated: #0f0f0f;
+      --color-border: #1a1a1a;
+      --color-border-light: #252525;
+      --color-accent: #ffffff;
+      --color-accent-muted: rgba(255, 255, 255, 0.1);
+      --color-accent-subtle: rgba(255, 255, 255, 0.05);
+      --color-text-primary: #ffffff;
+      --color-text-secondary: #737373;
+      --color-text-muted: #404040;
+      --color-text-inverse: #000000;
+
+      /* Typography */
+      --font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-weight-light: 300;
+      --font-weight-regular: 400;
+      --font-weight-medium: 500;
+      --font-weight-semibold: 600;
+
+      /* Font sizes */
+      --font-size-xs: 10px;
+      --font-size-sm: 12px;
+      --font-size-base: 14px;
+      --font-size-md: 16px;
+      --font-size-lg: 18px;
+      --font-size-xl: 20px;
+      --font-size-2xl: 24px;
+      --font-size-3xl: 32px;
+
+      /* Letter spacing */
+      --tracking-tight: -0.5px;
+      --tracking-normal: 0;
+      --tracking-wide: 1px;
+      --tracking-wider: 2px;
+      --tracking-widest: 4px;
+      --tracking-logo: 8px;
+
+      /* Spacing */
+      --spacing-xs: 4px;
+      --spacing-sm: 8px;
+      --spacing-md: 12px;
+      --spacing-base: 16px;
+      --spacing-lg: 20px;
+      --spacing-xl: 24px;
+      --spacing-2xl: 32px;
+      --spacing-3xl: 40px;
+      --spacing-4xl: 48px;
+
+      /* Border radius */
+      --radius-sm: 4px;
+      --radius-md: 8px;
+      --radius-lg: 12px;
+      --radius-xl: 16px;
+    }
+
+    /* Base styles */
+    html {
+      font-size: 16px;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+      font-family: var(--font-family);
+      font-weight: var(--font-weight-light);
+      background-color: var(--color-background);
+      color: var(--color-text-primary);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Header */
+    .header {
+      padding: var(--spacing-xl);
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .header-inner {
+      max-width: 800px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .logo-link {
+      text-decoration: none;
+    }
+
+    .logo {
+      font-family: var(--font-family);
+      font-weight: var(--font-weight-light);
+      font-size: var(--font-size-xl);
+      letter-spacing: var(--tracking-logo);
+      color: var(--color-text-primary);
+    }
+
+    .back-link {
+      font-weight: var(--font-weight-light);
+      font-size: var(--font-size-sm);
+      color: var(--color-text-secondary);
+      text-decoration: none;
+      letter-spacing: var(--tracking-wide);
+      transition: color 0.2s ease;
+    }
+
+    .back-link:hover {
+      color: var(--color-text-primary);
+    }
+
+    /* Main content */
+    .content {
+      flex: 1;
+      max-width: 800px;
+      margin: 0 auto;
+      padding: var(--spacing-4xl) var(--spacing-xl);
+    }
+
+    .page-title {
+      font-weight: var(--font-weight-light);
+      font-size: var(--font-size-3xl);
+      letter-spacing: var(--tracking-wide);
+      color: var(--color-text-primary);
+      margin-bottom: var(--spacing-sm);
+    }
+
+    .last-updated {
+      font-weight: var(--font-weight-light);
+      font-size: var(--font-size-sm);
+      color: var(--color-text-muted);
+      letter-spacing: var(--tracking-wide);
+      margin-bottom: var(--spacing-4xl);
+    }
+
+    /* Sections */
+    .section {
+      margin-bottom: var(--spacing-4xl);
+    }
+
+    .section-title {
+      font-weight: var(--font-weight-medium);
+      font-size: var(--font-size-lg);
+      letter-spacing: var(--tracking-wide);
+      color: var(--color-text-primary);
+      margin-bottom: var(--spacing-base);
+      padding-bottom: var(--spacing-sm);
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .section-content {
+      font-weight: var(--font-weight-light);
+      font-size: var(--font-size-base);
+      line-height: 1.7;
+      color: var(--color-text-secondary);
+    }
+
+    .section-content p {
+      margin-bottom: var(--spacing-base);
+    }
+
+    .section-content ul {
+      margin-bottom: var(--spacing-base);
+      padding-left: var(--spacing-xl);
+    }
+
+    .section-content li {
+      margin-bottom: var(--spacing-sm);
+    }
+
+    .section-content strong {
+      font-weight: var(--font-weight-medium);
+      color: var(--color-text-primary);
+    }
+
+    .section-content a {
+      color: var(--color-text-primary);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .section-content a:hover {
+      text-decoration: none;
+    }
+
+    /* Contact box */
+    .contact-box {
+      background-color: var(--color-card);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-lg);
+      padding: var(--spacing-xl);
+      margin-top: var(--spacing-xl);
+    }
+
+    .contact-box p {
+      margin-bottom: var(--spacing-sm);
+    }
+
+    .contact-box p:last-child {
+      margin-bottom: 0;
+    }
+
+    /* Footer */
+    .footer {
+      padding: var(--spacing-xl);
+      text-align: center;
+      border-top: 1px solid var(--color-border);
+    }
+
+    .footer-copyright {
+      font-weight: var(--font-weight-light);
+      font-size: var(--font-size-xs);
+      color: var(--color-text-muted);
+      letter-spacing: var(--tracking-wide);
+    }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+      .content {
+        padding: var(--spacing-2xl) var(--spacing-base);
+      }
+
+      .page-title {
+        font-size: var(--font-size-2xl);
+      }
+    }
+
+    @media (max-width: 480px) {
+      .header-inner {
+        flex-direction: column;
+        gap: var(--spacing-base);
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Header -->
+  <header class="header">
+    <div class="header-inner">
+      <a href="/" class="logo-link">
+        <span class="logo">TYPE3</span>
+      </a>
+      <a href="/" class="back-link">&larr; Back to Home</a>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="content">
+    <h1 class="page-title">Terms of Service</h1>
+    <p class="last-updated">Last updated: January 26, 2025</p>
+
+    <section class="section">
+      <h2 class="section-title">Agreement to Terms</h2>
+      <div class="section-content">
+        <p>
+          By accessing or using TYPE3 ("the App"), you agree to be bound by these Terms of Service and all applicable laws and regulations. If you do not agree with any of these terms, you are prohibited from using the App.
+        </p>
+        <p>
+          These Terms of Service apply to all users of the App, including visitors, registered users, and contributors of content.
+        </p>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">Description of Service</h2>
+      <div class="section-content">
+        <p>
+          TYPE3 is a fitness challenge application that allows users to:
+        </p>
+        <ul>
+          <li>View and attempt 100 athletic challenges across various fitness categories</li>
+          <li>Submit video or photo proof of challenge completions</li>
+          <li>Track personal progress and achievements</li>
+          <li>View leaderboards and other users' public achievements</li>
+          <li>Share accomplishments on social media</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">User Accounts</h2>
+      <div class="section-content">
+        <p><strong>Account Creation</strong></p>
+        <p>
+          To use certain features of the App, you must create an account. You agree to provide accurate, current, and complete information during registration and to update such information to keep it accurate, current, and complete.
+        </p>
+        <p><strong>Account Security</strong></p>
+        <p>
+          You are responsible for safeguarding your account credentials and for all activities that occur under your account. You agree to notify us immediately of any unauthorized use of your account.
+        </p>
+        <p><strong>Account Termination</strong></p>
+        <p>
+          We reserve the right to suspend or terminate your account at any time for any reason, including violation of these Terms. You may delete your account at any time through the App settings.
+        </p>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">User Content</h2>
+      <div class="section-content">
+        <p><strong>Your Submissions</strong></p>
+        <p>
+          You retain ownership of content you submit (videos, photos, text). By submitting content, you grant TYPE3 a non-exclusive, worldwide, royalty-free license to use, display, and distribute your content within the App and for promotional purposes.
+        </p>
+        <p><strong>Content Guidelines</strong></p>
+        <p>You agree not to submit content that:</p>
+        <ul>
+          <li>Is fraudulent, false, or misleading</li>
+          <li>Infringes on any third party's intellectual property rights</li>
+          <li>Contains nudity, violence, or offensive material</li>
+          <li>Violates any applicable law or regulation</li>
+          <li>Depicts dangerous activities performed unsafely</li>
+        </ul>
+        <p>
+          We reserve the right to remove any content that violates these guidelines and to reject or revoke approval of any submission at our discretion.
+        </p>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">Challenge Submissions and Approval</h2>
+      <div class="section-content">
+        <p>
+          All challenge submissions are subject to review and approval. We reserve the right to:
+        </p>
+        <ul>
+          <li>Approve or reject any submission at our sole discretion</li>
+          <li>Request additional proof or clarification</li>
+          <li>Revoke previously approved submissions if fraud or violation is discovered</li>
+          <li>Modify challenge requirements at any time</li>
+        </ul>
+        <p>
+          Approval of a submission indicates that the submitted proof appears to meet the challenge requirements. It does not constitute verification of the accuracy of any claimed results.
+        </p>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">Prohibited Activities</h2>
+      <div class="section-content">
+        <p>You agree not to:</p>
+        <ul>
+          <li>Submit fraudulent or manipulated proof of challenge completion</li>
+          <li>Create multiple accounts to manipulate rankings or achievements</li>
+          <li>Harass, abuse, or harm other users</li>
+          <li>Attempt to gain unauthorized access to the App or its systems</li>
+          <li>Use the App for any illegal purpose</li>
+          <li>Interfere with or disrupt the App's functionality</li>
+          <li>Scrape, data mine, or collect user information without consent</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">Intellectual Property</h2>
+      <div class="section-content">
+        <p>
+          The App and its original content (excluding user-submitted content), features, and functionality are owned by TYPE3 and are protected by international copyright, trademark, and other intellectual property laws.
+        </p>
+        <p>
+          The TYPE3 name, logo, and all related names, logos, product and service names, designs, and slogans are trademarks of TYPE3. You may not use such marks without our prior written permission.
+        </p>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">Disclaimer of Warranties</h2>
+      <div class="section-content">
+        <p>
+          THE APP IS PROVIDED "AS IS" AND "AS AVAILABLE" WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT.
+        </p>
+        <p>
+          We do not warrant that the App will be uninterrupted, secure, or error-free, that defects will be corrected, or that the App is free of viruses or other harmful components.
+        </p>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">Limitation of Liability</h2>
+      <div class="section-content">
+        <p>
+          TO THE FULLEST EXTENT PERMITTED BY LAW, TYPE3 AND ITS OFFICERS, DIRECTORS, EMPLOYEES, AND AGENTS SHALL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, INCLUDING BUT NOT LIMITED TO LOSS OF PROFITS, DATA, USE, OR GOODWILL, ARISING OUT OF OR RELATED TO YOUR USE OF THE APP.
+        </p>
+        <p>
+          IN NO EVENT SHALL OUR TOTAL LIABILITY EXCEED THE AMOUNT YOU PAID US, IF ANY, FOR USE OF THE APP DURING THE TWELVE (12) MONTHS PRIOR TO THE CLAIM.
+        </p>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">Indemnification</h2>
+      <div class="section-content">
+        <p>
+          You agree to defend, indemnify, and hold harmless TYPE3 and its officers, directors, employees, and agents from and against any claims, liabilities, damages, losses, and expenses, including reasonable attorneys' fees, arising out of or in any way connected with your access to or use of the App, your violation of these Terms, or your violation of any third-party rights.
+        </p>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">Changes to Terms</h2>
+      <div class="section-content">
+        <p>
+          We reserve the right to modify these Terms at any time. We will provide notice of material changes by posting the updated Terms in the App and updating the "Last updated" date. Your continued use of the App after such changes constitutes acceptance of the new Terms.
+        </p>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">Governing Law</h2>
+      <div class="section-content">
+        <p>
+          These Terms shall be governed by and construed in accordance with the laws of the United States, without regard to its conflict of law provisions. Any disputes arising under these Terms shall be resolved in the courts of competent jurisdiction.
+        </p>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">Contact Us</h2>
+      <div class="section-content">
+        <p>
+          If you have any questions about these Terms of Service, please contact us:
+        </p>
+        <div class="contact-box">
+          <p><strong>Email:</strong> <a href="mailto:support@type3app.com">support@type3app.com</a></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <p class="footer-copyright">&copy; 2025 TYPE3. All rights reserved.</p>
+  </footer>
+</body>
+</html>
