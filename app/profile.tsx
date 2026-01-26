@@ -123,7 +123,7 @@ export default function ProfileScreen() {
   const [userRank, setUserRank] = useState<number>(0);
   const [viewedProfile, setViewedProfile] = useState<UserProfile | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(false);
-  const { user, userProfile, signOut, loading, refreshUserProfile } = useAuth();
+  const { user, userProfile, signOut, deleteAccount, loading, refreshUserProfile } = useAuth();
   const { showAlert, showError, showSuccess, showConfirm } = useAlert();
 
   // Determine if we're viewing another user's profile
@@ -195,6 +195,22 @@ export default function ProfileScreen() {
         }
       },
       { confirmText: 'Log Out', destructive: true }
+    );
+  };
+
+  const handleDeleteAccount = async () => {
+    showConfirm(
+      'Delete Account',
+      'This will permanently delete your account and all your data including submissions, progress, and profile. This action cannot be undone.',
+      async () => {
+        try {
+          await deleteAccount();
+          router.replace('/login');
+        } catch (error: any) {
+          showError('Error', error.message);
+        }
+      },
+      { confirmText: 'Delete Account', destructive: true }
     );
   };
 
@@ -288,6 +304,17 @@ export default function ProfileScreen() {
       'Choose a photo from your library',
       async () => {
         try {
+          // Request permission first
+          const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+          // Allow both full access AND limited access (iOS 14+ "Select Photos..." option)
+          const hasAccess = permissionResult.granted || permissionResult.accessPrivileges === 'limited';
+
+          if (!hasAccess) {
+            showError('Permission Required', 'Please allow access to your photo library in Settings to upload a profile picture.');
+            return;
+          }
+
           const result = await ImagePicker.launchImageLibraryAsync({
             mediaTypes: ['images'],
             allowsEditing: true,
@@ -895,6 +922,24 @@ export default function ProfileScreen() {
                   <Text style={styles.adminSubtext}>Review pending submissions</Text>
                 </View>
                 <Icon name="chevron-right" size={20} color={Theme.colors.error} strokeWidth={1.5} />
+              </Pressable>
+            </View>
+          )}
+
+          {/* Account Actions - only show on own profile */}
+          {!isViewingOther && (
+            <View style={styles.accountActionsContainer}>
+              <Pressable
+                style={({ pressed }) => [styles.accountActionButton, pressed && { opacity: 0.8 }]}
+                onPress={() => Linking.openURL('https://type3app.com/privacy.html')}>
+                <Icon name="file-text" size={16} color={Theme.colors.text.muted} strokeWidth={1.5} />
+                <Text style={styles.accountActionText}>Privacy Policy</Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [styles.deleteAccountButton, pressed && { opacity: 0.8 }]}
+                onPress={handleDeleteAccount}>
+                <Icon name="trash" size={16} color={Theme.colors.error} strokeWidth={1.5} />
+                <Text style={styles.deleteAccountText}>Delete Account</Text>
               </Pressable>
             </View>
           )}
@@ -1674,5 +1719,39 @@ const styles = StyleSheet.create({
     fontFamily: Theme.typography.fontFamily.light,
     fontSize: Theme.typography.size.sm,
     color: Theme.colors.text.muted,
+  },
+
+  // Account Actions Styles
+  accountActionsContainer: {
+    paddingHorizontal: 20,
+    marginTop: 32,
+    alignItems: 'center',
+    gap: 8,
+  },
+  accountActionButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+  },
+  accountActionText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.muted,
+    letterSpacing: Theme.typography.tracking.wide,
+  },
+  deleteAccountButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+  },
+  deleteAccountText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.error,
+    letterSpacing: Theme.typography.tracking.wide,
   },
 });

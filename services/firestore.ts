@@ -19,6 +19,7 @@ import {
   increment,
   runTransaction,
   writeBatch,
+  deleteDoc,
 } from 'firebase/firestore';
 import { db } from '@/config/firebase';
 import {
@@ -52,6 +53,7 @@ export async function createUserProfile(
     email: data.email,
     displayName: data.displayName,
     avatar: data.avatar || randomAvatar,
+    division: data.division || 'open',
     createdAt: serverTimestamp() as Timestamp,
     completedChallenges: 0,
     streak: 0,
@@ -111,6 +113,30 @@ export async function updateUserProfile(
     ...data,
     lastActiveAt: serverTimestamp(),
   });
+}
+
+// Delete all user data (profile and submissions) - required for App Store compliance
+export async function deleteUserData(userId: string): Promise<void> {
+  const batch = writeBatch(db);
+
+  // Delete user profile
+  const userDoc = doc(usersCollection, userId);
+  batch.delete(userDoc);
+
+  // Get all user's submissions
+  const submissionsQuery = query(
+    submissionsCollection,
+    where('userId', '==', userId)
+  );
+  const submissionsSnapshot = await getDocs(submissionsQuery);
+
+  // Delete each submission
+  submissionsSnapshot.docs.forEach((submissionDoc) => {
+    batch.delete(submissionDoc.ref);
+  });
+
+  // Commit the batch delete
+  await batch.commit();
 }
 
 // Increment user stats after approved submission

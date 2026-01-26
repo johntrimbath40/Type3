@@ -10,6 +10,7 @@ import {
   Platform,
   ActivityIndicator,
   ScrollView,
+  Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -161,6 +162,15 @@ export default function SignupScreen() {
                 )}
               </Pressable>
 
+              <Text style={styles.termsText}>
+                By creating an account, you agree to our{' '}
+                <Text
+                  style={styles.termsLink}
+                  onPress={() => Linking.openURL('https://type3app.com/privacy.html')}>
+                  Privacy Policy
+                </Text>
+              </Text>
+
               <View style={styles.loginPrompt}>
                 <Text style={styles.loginText}>Already have an account?</Text>
                 <Pressable onPress={() => router.back()} disabled={loading}>
@@ -292,5 +302,17 @@ const styles = StyleSheet.create({
     fontFamily: Theme.typography.fontFamily.regular,
     color: Theme.colors.text.primary,
     fontSize: Theme.typography.size.sm,
+  },
+  termsText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    textAlign: 'center',
+    marginTop: 16,
+    lineHeight: 18,
+  },
+  termsLink: {
+    color: Theme.colors.text.secondary,
+    textDecorationLine: 'underline',
   },
 });

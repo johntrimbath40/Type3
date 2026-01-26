@@ -64,9 +64,9 @@ export async function getExpoPushToken(): Promise<string | null> {
   }
 
   try {
-    // Get the token
+    // Get the token using the EAS project ID
     const tokenData = await Notifications.getExpoPushTokenAsync({
-      projectId: 'type3-3c805', // Your Firebase project ID
+      projectId: '285dcf60-c50a-4192-ba6f-cf751072f75d',
     });
     return tokenData.data;
   } catch {

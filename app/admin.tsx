@@ -54,6 +54,8 @@ export default function AdminScreen() {
   const [showRejectModal, setShowRejectModal] = useState(false);
   const [rejectionReason, setRejectionReason] = useState('');
   const [rejectingSubmission, setRejectingSubmission] = useState<SubmissionWithUser | null>(null);
+  const [showApproveModal, setShowApproveModal] = useState(false);
+  const [approvingSubmission, setApprovingSubmission] = useState<SubmissionWithUser | null>(null);
   const [syncUserId, setSyncUserId] = useState('');
   const [syncingProgressions, setSyncingProgressions] = useState(false);
   const [syncStatsUserId, setSyncStatsUserId] = useState('');
@@ -98,26 +100,31 @@ export default function AdminScreen() {
     return unsubscribe;
   }, [isAdmin]);
 
-  const handleApprove = async (submission: SubmissionWithUser) => {
-    if (!user) return;
+  const handleApprovePress = (submission: SubmissionWithUser) => {
+    setApprovingSubmission(submission);
+    setSelectedSubmission(null); // Close the review modal first
+    // Small delay to let the first modal close before opening the approval modal
+    setTimeout(() => {
+      setShowApproveModal(true);
+    }, 300);
+  };
 
-    showConfirm(
-      'Approve Submission',
-      `Approve ${submission.userName}'s ${submission.challengeName} submission?\n\nResult: ${submission.resultValue}`,
-      async () => {
-        setProcessingId(submission.id);
-        try {
-          await approveSubmission(submission.id, user.uid);
-          showSuccess('Success', 'Submission approved!');
-        } catch (error: any) {
-          showError('Error', error.message || 'Failed to approve submission');
-        } finally {
-          setProcessingId(null);
-          setSelectedSubmission(null);
-        }
-      },
-      { confirmText: 'Approve' }
-    );
+  const handleApproveConfirm = async () => {
+    if (!user || !approvingSubmission) return;
+
+    setShowApproveModal(false);
+    setProcessingId(approvingSubmission.id);
+
+    try {
+      await approveSubmission(approvingSubmission.id, user.uid);
+      showSuccess('Success', 'Submission approved!');
+    } catch (error: any) {
+      showError('Error', error.message || 'Failed to approve submission');
+    } finally {
+      setProcessingId(null);
+      setSelectedSubmission(null);
+      setApprovingSubmission(null);
+    }
   };
 
   const handleRejectPress = (submission: SubmissionWithUser) => {
@@ -707,7 +714,7 @@ export default function AdminScreen() {
                           styles.approveButton,
                           pressed && { opacity: 0.8 },
                         ]}
-                        onPress={() => handleApprove(selectedSubmission)}>
+                        onPress={() => handleApprovePress(selectedSubmission)}>
                         <Icon name="check" size={18} color={Theme.colors.text.inverse} strokeWidth={2} />
                         <Text style={styles.approveButtonText}>Approve</Text>
                       </Pressable>
@@ -785,6 +792,54 @@ export default function AdminScreen() {
             </Pressable>
           </View>
           </TouchableWithoutFeedback>
+        </Modal>
+
+        {/* Approve Confirmation Modal */}
+        <Modal
+          visible={showApproveModal}
+          animationType="fade"
+          transparent
+          onRequestClose={() => setShowApproveModal(false)}>
+          <View style={styles.rejectModalOverlay}>
+            <Animated.View entering={FadeIn.duration(200)} style={styles.rejectModalContent}>
+              <Text style={styles.rejectModalTitle}>Approve Submission</Text>
+              {approvingSubmission && (
+                <>
+                  <Text style={styles.rejectModalChallenge}>
+                    {approvingSubmission.challengeName} by {approvingSubmission.userName}
+                  </Text>
+                  <Text style={styles.approveModalResult}>
+                    Result: {approvingSubmission.resultValue}
+                  </Text>
+                </>
+              )}
+              <Text style={styles.rejectModalSubtitle}>
+                This will mark the submission as approved and update the user's stats.
+              </Text>
+
+              <View style={styles.rejectModalButtons}>
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.rejectModalButton,
+                    styles.rejectModalCancel,
+                    pressed && { opacity: 0.8 },
+                  ]}
+                  onPress={() => setShowApproveModal(false)}>
+                  <Text style={styles.rejectModalCancelText}>Cancel</Text>
+                </Pressable>
+
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.rejectModalButton,
+                    styles.approveModalConfirm,
+                    pressed && { opacity: 0.8 },
+                  ]}
+                  onPress={handleApproveConfirm}>
+                  <Text style={styles.rejectModalConfirmText}>Approve</Text>
+                </Pressable>
+              </View>
+            </Animated.View>
+          </View>
         </Modal>
       </SafeAreaView>
     </View>
@@ -1203,6 +1258,16 @@ const styles = StyleSheet.create({
     fontFamily: Theme.typography.fontFamily.regular,
     color: '#fff',
     fontSize: Theme.typography.size.sm,
+  },
+  approveModalResult: {
+    fontFamily: Theme.typography.fontFamily.regular,
+    fontSize: Theme.typography.size.base,
+    color: Theme.colors.text.primary,
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  approveModalConfirm: {
+    backgroundColor: Theme.colors.success,
   },
 
   // Admin Tools Section

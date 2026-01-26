@@ -8,10 +8,11 @@ import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signOut as firebaseSignOut,
+  deleteUser,
   updateProfile,
 } from 'firebase/auth';
 import { auth } from '@/config/firebase';
-import { createUserProfile, getUserProfile, subscribeToSubmissionApprovals, updatePushToken, removeDuplicateSubmissions } from '@/services/firestore';
+import { createUserProfile, getUserProfile, subscribeToSubmissionApprovals, updatePushToken, removeDuplicateSubmissions, deleteUserData } from '@/services/firestore';
 import { UserProfile, Submission } from '@/types/firebase';
 import {
   initializePushNotifications,
@@ -26,6 +27,7 @@ interface AuthContextType {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, displayName: string) => Promise<void>;
   signOut: () => Promise<void>;
+  deleteAccount: () => Promise<void>;
   refreshUserProfile: () => Promise<void>;
 }
 
@@ -238,6 +240,37 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
   };
 
+  // Delete user account and all associated data
+  const deleteAccount = async () => {
+    if (!user) {
+      throw new Error('No user logged in');
+    }
+
+    try {
+      // Clear push token first
+      try {
+        await updatePushToken(user.uid, null);
+      } catch (tokenError) {
+        console.warn('Failed to clear push token:', tokenError);
+      }
+
+      // Delete all user data from Firestore (profile, submissions)
+      await deleteUserData(user.uid);
+
+      // Delete the Firebase Auth user
+      await deleteUser(user);
+
+      // Clear local state
+      setUserProfile(null);
+    } catch (error: any) {
+      // If the error is about requiring recent login, re-throw with helpful message
+      if (error.code === 'auth/requires-recent-login') {
+        throw new Error('For security, please log out and log back in before deleting your account');
+      }
+      throw new Error(error.message || 'Failed to delete account');
+    }
+  };
+
   const value: AuthContextType = {
     user,
     userProfile,
@@ -245,6 +278,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     signIn,
     signUp,
     signOut,
+    deleteAccount,
     refreshUserProfile,
   };
 

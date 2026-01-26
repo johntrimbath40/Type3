@@ -12,7 +12,10 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.type3app.type3",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSCameraUsageDescription": "TYPE3 needs camera access to record video proof of your challenge completions.",
+        "NSPhotoLibraryUsageDescription": "TYPE3 needs photo library access to upload video proof and profile pictures.",
+        "NSMicrophoneUsageDescription": "TYPE3 needs microphone access to record audio with your challenge videos."
       }
     },
     "android": {
@@ -44,7 +47,15 @@
           "icon": "./assets/images/icon.png",
           "color": "#ffffff"
         }
-      ]
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "TYPE3 needs photo library access to upload video proof and profile pictures.",
+          "cameraPermission": "TYPE3 needs camera access to record video proof of your challenge completions."
+        }
+      ],
+      "@sentry/react-native"
     ],
     "experiments": {
       "typedRoutes": true,
