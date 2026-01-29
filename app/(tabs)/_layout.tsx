@@ -1,44 +1,60 @@
 import { Tabs } from 'expo-router';
 import React from 'react';
-import { View, StyleSheet } from 'react-native';
 
 import { HapticTab } from '@/components/haptic-tab';
-import { IconSymbol } from '@/components/ui/icon-symbol';
-import { CorduroyTheme } from '@/constants/corduroy-theme';
+import { Icon } from '@/components/Icon';
+import { Theme } from '@/constants/theme';
 
 export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: CorduroyTheme.colors.gold.primary,
-        tabBarInactiveTintColor: CorduroyTheme.colors.text.muted,
+        tabBarActiveTintColor: Theme.colors.accent,
+        tabBarInactiveTintColor: Theme.colors.text.muted,
         headerShown: false,
         tabBarButton: HapticTab,
+        tabBarShowLabel: false,
         tabBarStyle: {
-          backgroundColor: CorduroyTheme.colors.navy.darkest,
-          borderTopColor: CorduroyTheme.colors.gold.muted,
+          backgroundColor: Theme.colors.card,
+          borderTopColor: Theme.colors.border,
           borderTopWidth: 1,
-          paddingTop: 8,
-          paddingBottom: 8,
-          height: 88,
-        },
-        tabBarLabelStyle: {
-          fontSize: 11,
-          fontWeight: '600',
-          letterSpacing: 1,
+          paddingTop: 12,
+          paddingBottom: 12,
+          height: 70,
         },
       }}>
       <Tabs.Screen
         name="index"
         options={{
           title: 'Home',
-          tabBarIcon: ({ color }) => <IconSymbol size={28} name="house.fill" color={color} />,
+          tabBarIcon: ({ color }) => <Icon name="home" size={24} color={color} strokeWidth={1.5} />,
+        }}
+      />
+      <Tabs.Screen
+        name="challenges"
+        options={{
+          title: 'Challenges',
+          tabBarIcon: ({ color }) => <Icon name="target" size={24} color={color} strokeWidth={1.5} />,
+        }}
+      />
+      <Tabs.Screen
+        name="leaderboard"
+        options={{
+          title: 'Ranks',
+          tabBarIcon: ({ color }) => <Icon name="trophy" size={24} color={color} strokeWidth={1.5} />,
+        }}
+      />
+      <Tabs.Screen
+        name="profile"
+        options={{
+          title: 'Profile',
+          tabBarIcon: ({ color }) => <Icon name="user" size={24} color={color} strokeWidth={1.5} />,
         }}
       />
       <Tabs.Screen
         name="explore"
         options={{
-          href: null, // Hide this tab - it's unused boilerplate
+          href: null, // Hide this tab - unused
         }}
       />
     </Tabs>

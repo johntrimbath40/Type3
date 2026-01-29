@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import {
   Modal,
   Pressable,
@@ -9,7 +9,13 @@ import {
   ActivityIndicator,
   Linking,
   Platform,
+  ScrollView,
+  NativeSyntheticEvent,
+  NativeScrollEvent,
+  Image,
 } from 'react-native';
+// Video import removed - using static thumbnails for ViewShot compatibility
+import * as VideoThumbnails from 'expo-video-thumbnails';
 import ViewShot from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
 import * as Clipboard from 'expo-clipboard';
@@ -19,6 +25,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Theme } from '@/constants/theme';
 import { Icon, getIconFromEmoji } from '@/components/Icon';
 import { useAlert } from '@/context/AlertContext';
+import { ProofType } from '@/types/firebase';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -35,6 +42,8 @@ export interface ShareableChallenge {
   userName: string;
   userLevel?: number;
   difficulty?: string;
+  mediaUrl?: string;
+  proofType?: ProofType;
 }
 
 interface ShareModalProps {
@@ -136,32 +145,148 @@ function AchievementCard({ challenge }: { challenge: ShareableChallenge }) {
             <Text style={cardStyles.dateText}>{formatDate(challenge.completedAt)}</Text>
           </View>
 
-          {/* Bottom CTA Section */}
-          <View style={cardStyles.ctaSection}>
-            <View style={cardStyles.ctaDividerContainer}>
-              <View style={cardStyles.ctaDividerLine} />
-              <View style={cardStyles.ctaDividerDot} />
-              <View style={cardStyles.ctaDividerLine} />
-            </View>
-            <Text style={cardStyles.ctaText}>100 CHALLENGES • PROVE YOURSELF</Text>
-            <Text style={cardStyles.downloadText}>TYPE3 APP</Text>
-          </View>
         </View>
       </View>
     </View>
   );
 }
 
+// Media card - submission video/image as background with minimal text overlay
+// Uses a static image (or video thumbnail) for ViewShot capture compatibility
+function MediaCard({ challenge, thumbnailUri }: { challenge: ShareableChallenge; thumbnailUri?: string }) {
+  const isVideo = challenge.proofType === 'video';
+  // Use thumbnail for videos (for ViewShot capture), otherwise use the direct media URL
+  // Fallback to mediaUrl if thumbnail not yet generated (better than nothing)
+  const backgroundUri = isVideo ? (thumbnailUri || challenge.mediaUrl) : challenge.mediaUrl;
+  const isLoading = isVideo && !thumbnailUri && !challenge.mediaUrl;
+
+  return (
+    <View style={mediaStyles.cardContainer}>
+      {/* Media Background - use static image for capture compatibility */}
+      {backgroundUri ? (
+        <Image
+          source={{ uri: backgroundUri }}
+          style={mediaStyles.mediaBackground}
+          resizeMode="cover"
+        />
+      ) : (
+        <View style={mediaStyles.loadingBackground}>
+          <ActivityIndicator color="rgba(255,255,255,0.5)" size="large" />
+        </View>
+      )}
+
+      {/* Dark overlay for text readability */}
+      <View style={mediaStyles.overlay} />
+
+      {/* Content overlay */}
+      <View style={mediaStyles.contentContainer}>
+        {/* Top Section - Logo */}
+        <View style={mediaStyles.logoSection}>
+          <Text style={mediaStyles.logoText}>TYPE3</Text>
+          <View style={mediaStyles.logoAccent} />
+        </View>
+
+        {/* Verified Badge */}
+        <View style={mediaStyles.verifiedBadge}>
+          <Icon name="check-circle" size={16} color="#22c55e" strokeWidth={2} />
+          <Text style={mediaStyles.verifiedText}>VERIFIED</Text>
+        </View>
+
+        {/* Spacer */}
+        <View style={mediaStyles.spacer} />
+
+        {/* Challenge Name at bottom */}
+        <View style={mediaStyles.challengeSection}>
+          <Text style={mediaStyles.challengeName}>{challenge.name.toUpperCase()}</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+// Card style names
+const CARD_STYLES = ['classic', 'media'] as const;
+type CardStyleType = typeof CARD_STYLES[number];
+
 export default function ShareModal({ visible, onClose, challenge, fullScreen = false }: ShareModalProps) {
-  const viewShotRef = useRef<ViewShot>(null);
+  const classicCardRef = useRef<ViewShot>(null);
+  const mediaCardRef = useRef<ViewShot>(null);
   const [isSharing, setIsSharing] = useState(false);
   const [sharingPlatform, setSharingPlatform] = useState<string | null>(null);
+  const [selectedCardIndex, setSelectedCardIndex] = useState(0);
+  const [videoThumbnail, setVideoThumbnail] = useState<string | undefined>(undefined);
   const { showAlert, showError, showSuccess } = useAlert();
 
+  // Generate thumbnail for video when modal opens
+  useEffect(() => {
+    const generateThumbnail = async () => {
+      if (!visible || !challenge?.mediaUrl || challenge.proofType !== 'video') {
+        return;
+      }
+
+      try {
+        console.log('Generating thumbnail for video:', challenge.mediaUrl);
+        const { uri } = await VideoThumbnails.getThumbnailAsync(challenge.mediaUrl, {
+          time: 1000, // Get frame at 1 second
+        });
+        console.log('Generated thumbnail:', uri);
+        setVideoThumbnail(uri);
+      } catch (error) {
+        console.error('Error generating video thumbnail:', error);
+        // Fallback to using the video URL directly (might not capture properly but better than nothing)
+        setVideoThumbnail(challenge.mediaUrl);
+      }
+    };
+
+    generateThumbnail();
+  }, [visible, challenge?.mediaUrl, challenge?.proofType]);
+
+  // Reset thumbnail when modal closes
+  useEffect(() => {
+    if (!visible) {
+      setVideoThumbnail(undefined);
+      setSelectedCardIndex(0);
+    }
+  }, [visible]);
+
+  // Only show media option if we have a mediaUrl
+  const hasMedia = challenge?.mediaUrl;
+  const availableStyles = hasMedia ? CARD_STYLES : ['classic'] as const;
+
+  // Get the correct ref based on selected card
+  const getActiveRef = () => {
+    return selectedCardIndex === 0 ? classicCardRef : mediaCardRef;
+  };
+
+  const handleCardScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const contentOffsetX = event.nativeEvent.contentOffset.x;
+    const cardWidth = SCREEN_WIDTH - 32;
+    const index = Math.round(contentOffsetX / cardWidth);
+    if (index >= 0 && index < availableStyles.length) {
+      setSelectedCardIndex(index);
+    }
+  };
+
+  const handleFullScreenCardScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const contentOffsetX = event.nativeEvent.contentOffset.x;
+    const cardWidth = SCREEN_WIDTH;
+    const index = Math.round(contentOffsetX / cardWidth);
+    if (index >= 0 && index < availableStyles.length) {
+      setSelectedCardIndex(index);
+    }
+  };
+
   const captureImage = async (): Promise<string | null> => {
-    if (!viewShotRef.current?.capture) return null;
+    const activeRef = getActiveRef();
+    console.log('captureImage called, activeRef.current:', !!activeRef.current);
+    console.log('activeRef.current?.capture:', !!activeRef.current?.capture);
+    if (!activeRef.current?.capture) {
+      console.log('No capture function available');
+      return null;
+    }
     try {
-      const uri = await viewShotRef.current.capture();
+      const uri = await activeRef.current.capture();
+      console.log('Captured URI:', uri);
       return uri;
     } catch (error) {
       console.error('Error capturing image:', error);
@@ -192,53 +317,57 @@ export default function ShareModal({ visible, onClose, challenge, fullScreen = f
   };
 
   const handleInstagramStories = async () => {
-    if (!challenge) return;
+    console.log('handleInstagramStories called, challenge:', challenge?.name);
+    if (!challenge) {
+      console.log('No challenge, returning');
+      return;
+    }
     setSharingPlatform('instagram');
     setIsSharing(true);
 
     try {
+      console.log('Capturing image...');
       const imageUri = await captureImage();
+      console.log('Image URI:', imageUri);
       if (!imageUri) {
         showError('Error', 'Failed to create share image');
+        setIsSharing(false);
+        setSharingPlatform(null);
         return;
       }
 
+      console.log('Saving to media library...');
       const savedUri = await saveToMediaLibrary(imageUri);
+      console.log('Saved URI:', savedUri);
       if (!savedUri) {
+        setIsSharing(false);
+        setSharingPlatform(null);
         return;
       }
 
+      console.log('Copying message to clipboard...');
       await copyMessageToClipboard();
+      console.log('Message copied');
 
       const instagramUrl = 'instagram-stories://share';
+      console.log('Checking if can open Instagram...');
       const canOpen = await Linking.canOpenURL(instagramUrl);
+      console.log('Can open Instagram:', canOpen);
 
       if (canOpen) {
+        console.log('Opening Instagram...');
         await Linking.openURL(instagramUrl);
+        console.log('Instagram opened, showing success');
         showSuccess('Image Saved!', 'Your achievement has been saved to your photos. The caption has been copied to your clipboard!');
       } else {
-        showAlert({
-          title: 'Instagram Not Found',
-          message: 'Your achievement has been saved to your photos. Install Instagram to share it to your Stories!',
-          type: 'info',
-          buttons: [
-            { text: 'OK', style: 'cancel' },
-            {
-              text: 'Get Instagram',
-              onPress: () => {
-                const storeUrl = Platform.OS === 'ios'
-                  ? 'https://apps.apple.com/app/instagram/id389801252'
-                  : 'https://play.google.com/store/apps/details?id=com.instagram.android';
-                Linking.openURL(storeUrl);
-              },
-            },
-          ],
-        });
+        console.log('Instagram not available, showing success alert');
+        showSuccess('Image Saved!', 'Your achievement has been saved to your photos. Open Instagram manually to share!');
       }
     } catch (error) {
       console.error('Instagram share error:', error);
       showError('Error', 'Failed to share to Instagram Stories');
     } finally {
+      console.log('Finally block - resetting state');
       setIsSharing(false);
       setSharingPlatform(null);
     }
@@ -333,19 +462,67 @@ export default function ShareModal({ visible, onClose, challenge, fullScreen = f
 
           {/* Achievement Card */}
           <Animated.View entering={FadeInUp.delay(200).duration(600)} style={styles.fullScreenCardContainer}>
-            <View style={styles.fullScreenCardWrapper}>
-              <ViewShot
-                ref={viewShotRef}
-                options={{ format: 'png', quality: 1 }}
-                style={styles.viewShot}>
-                <AchievementCard challenge={challenge} />
-              </ViewShot>
-            </View>
+            {hasMedia ? (
+              <>
+                <ScrollView
+                  horizontal
+                  pagingEnabled
+                  showsHorizontalScrollIndicator={false}
+                  onMomentumScrollEnd={handleFullScreenCardScroll}
+                  contentContainerStyle={styles.fullScreenCarouselContent}
+                  decelerationRate="fast"
+                  snapToInterval={SCREEN_WIDTH}>
+                  {/* Classic Card */}
+                  <View style={styles.fullScreenCarouselItem}>
+                    <View style={styles.fullScreenCardWrapper}>
+                      <ViewShot
+                        ref={classicCardRef}
+                        options={{ format: 'png', quality: 1 }}
+                        style={styles.viewShot}>
+                        <AchievementCard challenge={challenge} />
+                      </ViewShot>
+                    </View>
+                  </View>
+                  {/* Media Card */}
+                  <View style={styles.fullScreenCarouselItem}>
+                    <View style={styles.fullScreenCardWrapper}>
+                      <ViewShot
+                        ref={mediaCardRef}
+                        options={{ format: 'png', quality: 1 }}
+                        style={styles.viewShot}>
+                        <MediaCard challenge={challenge} thumbnailUri={videoThumbnail} />
+                      </ViewShot>
+                    </View>
+                  </View>
+                </ScrollView>
+                {/* Pagination dots */}
+                <View style={styles.paginationContainer}>
+                  {availableStyles.map((_, index) => (
+                    <View
+                      key={index}
+                      style={[
+                        styles.paginationDot,
+                        index === selectedCardIndex && styles.paginationDotActive,
+                      ]}
+                    />
+                  ))}
+                </View>
+              </>
+            ) : (
+              <View style={styles.fullScreenCardWrapper}>
+                <ViewShot
+                  ref={classicCardRef}
+                  options={{ format: 'png', quality: 1 }}
+                  style={styles.viewShot}>
+                  <AchievementCard challenge={challenge} />
+                </ViewShot>
+              </View>
+            )}
           </Animated.View>
 
           {/* Share Section */}
           <Animated.View entering={FadeInUp.delay(400).duration(500)} style={styles.fullScreenShareSection}>
-            <Text style={styles.sharePromptText}>Share your achievement</Text>
+            <Text style={styles.sharePromptText}>{hasMedia ? 'Swipe to change style' : 'Share your achievement'}</Text>
 
             {/* Share Buttons */}
             <View style={styles.shareButtonsRow}>
@@ -444,16 +621,65 @@ export default function ShareModal({ visible, onClose, challenge, fullScreen = f
           <Text style={styles.modalTitle}>SHARE ACHIEVEMENT</Text>
           <View style={styles.titleUnderline} />
 
-          {/* Achievement Card Preview (scaled down for preview) */}
+          {/* Card Preview */}
           <View style={styles.previewContainer}>
-            <View style={styles.previewWrapper}>
-              <ViewShot
-                ref={viewShotRef}
-                options={{ format: 'png', quality: 1 }}
-                style={styles.viewShot}>
-                <AchievementCard challenge={challenge} />
-              </ViewShot>
-            </View>
+            {hasMedia ? (
+              <>
+                <ScrollView
+                  horizontal
+                  pagingEnabled
+                  showsHorizontalScrollIndicator={false}
+                  onMomentumScrollEnd={handleCardScroll}
+                  contentContainerStyle={styles.carouselContent}
+                  decelerationRate="fast"
+                  snapToInterval={SCREEN_WIDTH - 32}>
+                  {/* Classic Card */}
+                  <View style={styles.carouselItem}>
+                    <View style={styles.previewWrapper}>
+                      <ViewShot
+                        ref={classicCardRef}
+                        options={{ format: 'png', quality: 1 }}
+                        style={styles.viewShot}>
+                        <AchievementCard challenge={challenge} />
+                      </ViewShot>
+                    </View>
+                  </View>
+                  {/* Media Card */}
+                  <View style={styles.carouselItem}>
+                    <View style={styles.previewWrapper}>
+                      <ViewShot
+                        ref={mediaCardRef}
+                        options={{ format: 'png', quality: 1 }}
+                        style={styles.viewShot}>
+                        <MediaCard challenge={challenge} thumbnailUri={videoThumbnail} />
+                      </ViewShot>
+                    </View>
+                  </View>
+                </ScrollView>
+                {/* Pagination dots */}
+                <View style={styles.paginationContainer}>
+                  {availableStyles.map((_, index) => (
+                    <View
+                      key={index}
+                      style={[
+                        styles.paginationDot,
+                        index === selectedCardIndex && styles.paginationDotActive,
+                      ]}
+                    />
+                  ))}
+                </View>
+                <Text style={styles.swipeHint}>Swipe to change style</Text>
+              </>
+            ) : (
+              <View style={styles.previewWrapper}>
+                <ViewShot
+                  ref={classicCardRef}
+                  options={{ format: 'png', quality: 1 }}
+                  style={styles.viewShot}>
+                  <AchievementCard challenge={challenge} />
+                </ViewShot>
+              </View>
+            )}
           </View>
 
           {/* Share Buttons */}
@@ -781,6 +1007,91 @@ const cardStyles = StyleSheet.create({
   },
 });
 
+// Media card styles (video/image background)
+const mediaStyles = StyleSheet.create({
+  cardContainer: {
+    width: STORY_WIDTH,
+    height: STORY_HEIGHT,
+    backgroundColor: '#000000',
+    overflow: 'hidden',
+  },
+  mediaBackground: {
+    ...StyleSheet.absoluteFillObject,
+    width: '100%',
+    height: '100%',
+  },
+  loadingBackground: {
+    ...StyleSheet.absoluteFillObject,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#1a1a1a',
+  },
+  overlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0, 0, 0, 0.3)',
+  },
+  contentContainer: {
+    flex: 1,
+    paddingVertical: 48,
+    paddingHorizontal: 32,
+    justifyContent: 'flex-start',
+    alignItems: 'center',
+  },
+  logoSection: {
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  logoText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: 32,
+    color: '#FFFFFF',
+    letterSpacing: 12,
+    textShadowColor: 'rgba(0, 0, 0, 0.5)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 4,
+  },
+  logoAccent: {
+    width: 40,
+    height: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.5)',
+    marginTop: 12,
+  },
+  verifiedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(34, 197, 94, 0.2)',
+    borderWidth: 1,
+    borderColor: 'rgba(34, 197, 94, 0.4)',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    gap: 8,
+  },
+  verifiedText: {
+    fontFamily: Theme.typography.fontFamily.medium,
+    fontSize: 12,
+    color: '#22c55e',
+    letterSpacing: 3,
+  },
+  spacer: {
+    flex: 1,
+  },
+  challengeSection: {
+    alignItems: 'center',
+    paddingBottom: 60, // Space for Instagram reply box
+  },
+  challengeName: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: 18,
+    color: '#FFFFFF',
+    letterSpacing: 4,
+    textAlign: 'center',
+    textShadowColor: 'rgba(0, 0, 0, 0.5)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 4,
+  },
+});
+
 // Modal styles
 const styles = StyleSheet.create({
   modalOverlay: {
@@ -830,6 +1141,8 @@ const styles = StyleSheet.create({
   previewContainer: {
     alignItems: 'center',
     marginBottom: 24,
+    width: SCREEN_WIDTH - 32,
+    overflow: 'hidden',
   },
   previewWrapper: {
     transform: [{ scale: 0.42 }],
@@ -968,5 +1281,52 @@ const styles = StyleSheet.create({
     fontSize: Theme.typography.size.sm,
     color: Theme.colors.text.muted,
     letterSpacing: Theme.typography.tracking.wide,
+  },
+
+  // Carousel styles
+  hiddenCapture: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    opacity: 0,
+    pointerEvents: 'none',
+  },
+  carouselContent: {
+    alignItems: 'center',
+  },
+  carouselItem: {
+    width: SCREEN_WIDTH - 32,
+    alignItems: 'center',
+  },
+  paginationContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 12,
+  },
+  paginationDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  paginationDotActive: {
+    backgroundColor: Theme.colors.accent,
+    width: 20,
+  },
+  swipeHint: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    marginTop: 8,
+    letterSpacing: Theme.typography.tracking.wide,
+  },
+  fullScreenCarouselContent: {
+    alignItems: 'center',
+  },
+  fullScreenCarouselItem: {
+    width: SCREEN_WIDTH,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

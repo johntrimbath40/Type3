@@ -9,6 +9,7 @@ export type Division = 'open' | 'womens';
 export interface UserProfile {
   id: string;
   email: string;
+  username?: string; // Unique username (lowercase, alphanumeric + underscores)
   displayName: string;
   avatar: string; // Emoji for fallback
   photoURL?: string; // Profile picture URL from Firebase Storage
@@ -54,6 +55,7 @@ export interface Submission {
 export interface LeaderboardEntry {
   id: string;
   displayName: string;
+  username?: string; // Unique username
   avatar: string;
   photoURL?: string; // Profile picture URL
   completedChallenges: number;
@@ -85,6 +87,7 @@ export interface CreateUserProfileInput {
 
 // Update user profile input
 export interface UpdateUserProfileInput {
+  username?: string;
   displayName?: string;
   avatar?: string;
   photoURL?: string;

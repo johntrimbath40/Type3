@@ -23,7 +23,8 @@ const { width } = Dimensions.get('window');
 
 interface LeaderboardUser {
   id: string;
-  username: string;
+  displayName: string;
+  username?: string;
   avatar: string;
   photoURL?: string;
   totalCompleted: number;
@@ -58,7 +59,10 @@ function PodiumUser({ user, rank, delay, onPress }: { user: LeaderboardUser; ran
             <Text style={styles.rankBadgeText}>{rank}</Text>
           </View>
         </View>
-        <Text style={styles.podiumUsername} numberOfLines={1}>{user.username}</Text>
+        <Text style={styles.podiumDisplayName} numberOfLines={1}>{user.displayName}</Text>
+        {user.username && (
+          <Text style={styles.podiumUsername} numberOfLines={1}>@{user.username}</Text>
+        )}
         <Text style={[styles.podiumScore, rank === 1 && styles.podiumScoreFirst]}>{user.totalCompleted}</Text>
       </Pressable>
       <View style={[styles.podiumBar, { height: heights[rank] }, rank === 1 && styles.podiumBarFirst]}>
@@ -95,10 +99,15 @@ function LeaderboardRow({ user, rank, index }: { user: LeaderboardUser; rank: nu
             )}
           </View>
           <View style={styles.rowInfo}>
-            <Text style={[styles.rowUsername, user.isCurrentUser && styles.currentUserUsername]}>
-              {user.username} {user.isCurrentUser && '(You)'}
+            <View style={styles.rowNameContainer}>
+              <Text style={[styles.rowDisplayName, user.isCurrentUser && styles.currentUserUsername]}>
+                {user.displayName}
+              </Text>
+              {user.isCurrentUser && <Text style={styles.youBadge}>(You)</Text>}
+            </View>
+            <Text style={styles.rowSubtext}>
+              {user.username ? `@${user.username}` : `${user.totalCompleted} challenges`}
             </Text>
-            <Text style={styles.rowSubtext}>{user.totalCompleted} challenges completed</Text>
           </View>
         </View>
         <View style={styles.rowRight}>
@@ -131,7 +140,8 @@ export default function LeaderboardScreen() {
   const users: LeaderboardUser[] = useMemo(() => {
     return leaderboardData.map((entry) => ({
       id: entry.id,
-      username: entry.displayName,
+      displayName: entry.displayName,
+      username: entry.username,
       avatar: entry.avatar,
       photoURL: entry.photoURL,
       totalCompleted: entry.completedChallenges,
@@ -150,8 +160,10 @@ export default function LeaderboardScreen() {
     }
 
     if (searchQuery) {
+      const query = searchQuery.toLowerCase();
       filtered = filtered.filter(u =>
-        u.username.toLowerCase().includes(searchQuery.toLowerCase())
+        u.displayName.toLowerCase().includes(query) ||
+        (u.username && u.username.toLowerCase().includes(query))
       );
     }
 
@@ -519,12 +531,17 @@ const styles = StyleSheet.create({
     color: Theme.colors.text.primary,
     fontSize: Theme.typography.size.xs,
   },
-  podiumUsername: {
-    fontFamily: Theme.typography.fontFamily.light,
+  podiumDisplayName: {
+    fontFamily: Theme.typography.fontFamily.regular,
     color: Theme.colors.text.primary,
     fontSize: Theme.typography.size.sm,
-    marginBottom: 4,
     letterSpacing: Theme.typography.tracking.wide,
+  },
+  podiumUsername: {
+    fontFamily: Theme.typography.fontFamily.light,
+    color: Theme.colors.text.secondary,
+    fontSize: Theme.typography.size.xs,
+    marginBottom: 4,
   },
   podiumScore: {
     fontFamily: Theme.typography.fontFamily.light,
@@ -619,11 +636,20 @@ const styles = StyleSheet.create({
   rowInfo: {
     flex: 1,
   },
-  rowUsername: {
+  rowNameContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  rowDisplayName: {
     fontFamily: Theme.typography.fontFamily.regular,
     color: Theme.colors.text.primary,
     fontSize: Theme.typography.size.base,
-    marginBottom: 4,
+  },
+  youBadge: {
+    fontFamily: Theme.typography.fontFamily.light,
+    color: Theme.colors.accent,
+    fontSize: Theme.typography.size.xs,
   },
   currentUserUsername: {
     color: Theme.colors.accent,

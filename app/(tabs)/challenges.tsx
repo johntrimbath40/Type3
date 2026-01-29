@@ -234,6 +234,8 @@ export default function ChallengesScreen() {
       userName: userProfile?.displayName || 'Type3 Athlete',
       userLevel: userProfile?.completedChallenges || 1,
       difficulty: challenge.difficulty,
+      mediaUrl: submission.videoUrl,
+      proofType: submission.proofType,
     };
     setSelectedShareChallenge(shareableChallenge);
     setShareModalVisible(true);

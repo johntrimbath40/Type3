@@ -1,12 +1,61 @@
+import { useState, useEffect, useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 import { Theme } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
-import { Icon } from '@/components/Icon';
+import { Icon, getIconFromEmoji, IconName } from '@/components/Icon';
+import { challenges, Challenge, getChallengeTarget, Difficulty } from '@/constants/challenges-2';
+import { subscribeToCompletedChallengesWithData } from '@/services/firestore';
+import ChallengeModal from '@/components/ChallengeModal';
+import ShareModal, { ShareableChallenge } from '@/components/ShareModal';
+import { Submission } from '@/types/firebase';
 
 const TOTAL_CHALLENGES = 100;
+
+// Get challenges eligible for Challenge of the Week (Beginner + Intermediate only)
+const weeklyEligibleChallenges = challenges.filter(
+  (c) => c.difficulty === 'Beginner' || c.difficulty === 'Intermediate'
+);
+
+// Get the current week number of the year
+function getWeekNumber(): number {
+  const now = new Date();
+  const start = new Date(now.getFullYear(), 0, 1);
+  const diff = now.getTime() - start.getTime();
+  const oneWeek = 604800000; // milliseconds in a week
+  return Math.floor(diff / oneWeek);
+}
+
+// Get the challenge of the week (deterministic based on week number)
+function getChallengeOfTheWeek(): Challenge {
+  const weekNum = getWeekNumber();
+  const index = weekNum % weeklyEligibleChallenges.length;
+  return weeklyEligibleChallenges[index];
+}
+
+// Calculate days remaining in the week (until Sunday)
+function getDaysRemaining(): number {
+  const now = new Date();
+  const dayOfWeek = now.getDay(); // 0 = Sunday
+  return dayOfWeek === 0 ? 7 : 7 - dayOfWeek;
+}
+
+const difficultyColors: Record<Difficulty, string> = {
+  Beginner: Theme.colors.difficulty.beginner,
+  Intermediate: Theme.colors.difficulty.intermediate,
+  Advanced: Theme.colors.difficulty.advanced,
+  Elite: Theme.colors.difficulty.elite,
+};
+
+const categoryIcons: Record<string, IconName> = {
+  Strength: 'dumbbell',
+  Endurance: 'footprints',
+  Calisthenics: 'activity',
+  Explosive: 'zap',
+  Acrobatics: 'wind',
+};
 
 function ProgressRing({ progress, size, strokeWidth }: {
   progress: number;
@@ -43,31 +92,70 @@ function ProgressRing({ progress, size, strokeWidth }: {
 }
 
 export default function HomeScreen() {
-  const { userProfile } = useAuth();
+  const { user, userProfile } = useAuth();
+  const [completedChallengesMap, setCompletedChallengesMap] = useState<Map<string, Submission>>(new Map());
+  const [challengeModalVisible, setChallengeModalVisible] = useState(false);
+  const [shareModalVisible, setShareModalVisible] = useState(false);
+  const [selectedShareChallenge, setSelectedShareChallenge] = useState<ShareableChallenge | null>(null);
 
   const completedChallenges = userProfile?.completedChallenges || 0;
   const progressPercent = (completedChallenges / TOTAL_CHALLENGES) * 100;
 
+  // Challenge of the Week
+  const weeklyChallenge = useMemo(() => getChallengeOfTheWeek(), []);
+  const daysRemaining = useMemo(() => getDaysRemaining(), []);
+  const isWeeklyChallengeCompleted = completedChallengesMap.has(weeklyChallenge.id);
+  const weeklySubmission = completedChallengesMap.get(weeklyChallenge.id);
+
+  // Subscribe to completed challenges
+  useEffect(() => {
+    if (!user) return;
+    const unsubscribe = subscribeToCompletedChallengesWithData(user.uid, (completedMap) => {
+      setCompletedChallengesMap(completedMap);
+    });
+    return unsubscribe;
+  }, [user]);
+
+  // Handle attempting the weekly challenge
+  const handleAttemptWeekly = () => {
+    setChallengeModalVisible(false);
+    const division = userProfile?.division || 'open';
+    const challengeTarget = getChallengeTarget(weeklyChallenge, division);
+    router.push({
+      pathname: '/record-challenge',
+      params: {
+        challengeId: weeklyChallenge.id,
+        challengeName: weeklyChallenge.name,
+        challengeIcon: weeklyChallenge.icon,
+        challengeMetric: challengeTarget,
+        proofType: weeklyChallenge.proofType,
+      },
+    });
+  };
+
+  // Handle sharing the weekly challenge
+  const handleShareWeekly = () => {
+    if (!weeklySubmission) return;
+    setChallengeModalVisible(false);
+    const shareableChallenge: ShareableChallenge = {
+      name: weeklyChallenge.name,
+      icon: weeklyChallenge.icon,
+      category: weeklyChallenge.category,
+      resultValue: weeklySubmission.resultValue,
+      completedAt: weeklySubmission.createdAt?.toDate?.() || new Date(),
+      userName: userProfile?.displayName || 'Type3 Athlete',
+      userLevel: userProfile?.completedChallenges || 1,
+      difficulty: weeklyChallenge.difficulty,
+      mediaUrl: weeklySubmission.videoUrl,
+      proofType: weeklySubmission.proofType,
+    };
+    setSelectedShareChallenge(shareableChallenge);
+    setShareModalVisible(true);
+  };
+
   return (
     <View style={styles.container}>
       <SafeAreaView style={styles.safeArea} edges={['top']}>
-        {/* Header Navigation */}
-        <View style={styles.header}>
-          <Pressable
-            style={({ pressed }) => [styles.headerButton, pressed && styles.headerButtonPressed]}
-            onPress={() => router.push('/leaderboard')}>
-            <Icon name="trophy" size={20} color={Theme.colors.text.secondary} strokeWidth={1.5} />
-            <Text style={styles.headerButtonLabel}>Ranks</Text>
-          </Pressable>
-
-          <Pressable
-            style={({ pressed }) => [styles.headerButton, pressed && styles.headerButtonPressed]}
-            onPress={() => router.push('/profile')}>
-            <Icon name="user" size={20} color={Theme.colors.accent} strokeWidth={1.5} />
-            <Text style={[styles.headerButtonLabel, styles.headerButtonLabelActive]}>Profile</Text>
-          </Pressable>
-        </View>
-
         <View style={styles.content}>
           {/* Title Section */}
           <View style={styles.titleContainer}>
@@ -75,6 +163,54 @@ export default function HomeScreen() {
             <View style={styles.titleUnderline} />
             <Text style={styles.tagline}>CLIMB THE LEADERBOARD</Text>
           </View>
+
+          {/* Challenge of the Week */}
+          <Pressable
+            style={({ pressed }) => [
+              styles.weeklyCard,
+              pressed && styles.weeklyCardPressed,
+              isWeeklyChallengeCompleted && styles.weeklyCardCompleted,
+            ]}
+            onPress={() => setChallengeModalVisible(true)}>
+            <View style={styles.weeklyHeader}>
+              <View style={styles.weeklyBadge}>
+                <Icon name="flame" size={12} color={Theme.colors.text.inverse} strokeWidth={2} />
+                <Text style={styles.weeklyBadgeText}>CHALLENGE OF THE WEEK</Text>
+              </View>
+              <View style={styles.weeklyTimer}>
+                <Icon name="clock" size={12} color={Theme.colors.text.muted} strokeWidth={1.5} />
+                <Text style={styles.weeklyTimerText}>{daysRemaining}d left</Text>
+              </View>
+            </View>
+            <View style={styles.weeklyContent}>
+              <View style={[styles.weeklyIconContainer, { backgroundColor: difficultyColors[weeklyChallenge.difficulty] + '20' }]}>
+                <Icon
+                  name={getIconFromEmoji(weeklyChallenge.icon)}
+                  size={24}
+                  color={difficultyColors[weeklyChallenge.difficulty]}
+                  strokeWidth={1.5}
+                />
+              </View>
+              <View style={styles.weeklyInfo}>
+                <Text style={styles.weeklyName}>{weeklyChallenge.name}</Text>
+                <View style={styles.weeklyMeta}>
+                  <Icon name={categoryIcons[weeklyChallenge.category]} size={12} color={Theme.colors.text.muted} strokeWidth={1.5} />
+                  <Text style={styles.weeklyCategory}>{weeklyChallenge.category}</Text>
+                  <View style={[styles.weeklyDifficultyDot, { backgroundColor: difficultyColors[weeklyChallenge.difficulty] }]} />
+                  <Text style={[styles.weeklyDifficulty, { color: difficultyColors[weeklyChallenge.difficulty] }]}>
+                    {weeklyChallenge.difficulty}
+                  </Text>
+                </View>
+              </View>
+              {isWeeklyChallengeCompleted ? (
+                <View style={styles.weeklyCompletedBadge}>
+                  <Icon name="check" size={16} color={Theme.colors.success} strokeWidth={2} />
+                </View>
+              ) : (
+                <Icon name="chevron-right" size={20} color={Theme.colors.text.muted} strokeWidth={1.5} />
+              )}
+            </View>
+          </Pressable>
 
           {/* Main CTA Button */}
           <Pressable
@@ -107,10 +243,29 @@ export default function HomeScreen() {
         {/* Bottom branding */}
         <View style={styles.bottomBranding}>
           <View style={styles.brandLine} />
-          <Text style={styles.brandText}>EST. 2024</Text>
+          <Text style={styles.brandText}>EST. 2026</Text>
           <View style={styles.brandLine} />
         </View>
       </SafeAreaView>
+
+      {/* Challenge Modal */}
+      <ChallengeModal
+        visible={challengeModalVisible}
+        challenge={weeklyChallenge}
+        isCompleted={isWeeklyChallengeCompleted}
+        submission={weeklySubmission}
+        target={getChallengeTarget(weeklyChallenge, userProfile?.division || 'open')}
+        onClose={() => setChallengeModalVisible(false)}
+        onAttempt={handleAttemptWeekly}
+        onShare={handleShareWeekly}
+      />
+
+      {/* Share Modal */}
+      <ShareModal
+        visible={shareModalVisible}
+        challenge={selectedShareChallenge}
+        onClose={() => setShareModalVisible(false)}
+      />
     </View>
   );
 }
@@ -122,29 +277,6 @@ const styles = StyleSheet.create({
   },
   safeArea: {
     flex: 1,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: 24,
-    paddingTop: 8,
-  },
-  headerButton: {
-    alignItems: 'center',
-    gap: 6,
-  },
-  headerButtonPressed: {
-    opacity: 0.6,
-  },
-  headerButtonLabel: {
-    fontFamily: Theme.typography.fontFamily.light,
-    fontSize: Theme.typography.size.xs,
-    color: Theme.colors.text.muted,
-    letterSpacing: Theme.typography.tracking.wider,
-    textTransform: 'uppercase',
-  },
-  headerButtonLabelActive: {
-    color: Theme.colors.text.secondary,
   },
   content: {
     flex: 1,
@@ -260,5 +392,104 @@ const styles = StyleSheet.create({
     fontSize: Theme.typography.size.xs,
     color: Theme.colors.text.muted,
     letterSpacing: Theme.typography.tracking.widest,
+  },
+  // Challenge of the Week styles
+  weeklyCard: {
+    width: '100%',
+    backgroundColor: Theme.colors.card,
+    borderRadius: Theme.radius.md,
+    marginBottom: 24,
+    ...Theme.borders.thin,
+    overflow: 'hidden',
+  },
+  weeklyCardPressed: {
+    opacity: 0.9,
+    transform: [{ scale: 0.99 }],
+  },
+  weeklyCardCompleted: {
+    borderColor: Theme.colors.success + '40',
+  },
+  weeklyHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: Theme.colors.border,
+  },
+  weeklyBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Theme.colors.accent,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 4,
+    gap: 4,
+  },
+  weeklyBadgeText: {
+    fontFamily: Theme.typography.fontFamily.medium,
+    fontSize: 9,
+    color: Theme.colors.text.inverse,
+    letterSpacing: Theme.typography.tracking.wider,
+  },
+  weeklyTimer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  weeklyTimerText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+  },
+  weeklyContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    gap: 12,
+  },
+  weeklyIconContainer: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  weeklyInfo: {
+    flex: 1,
+  },
+  weeklyName: {
+    fontFamily: Theme.typography.fontFamily.regular,
+    fontSize: Theme.typography.size.base,
+    color: Theme.colors.text.primary,
+    marginBottom: 4,
+  },
+  weeklyMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  weeklyCategory: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+  },
+  weeklyDifficultyDot: {
+    width: 3,
+    height: 3,
+    borderRadius: 1.5,
+  },
+  weeklyDifficulty: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+  },
+  weeklyCompletedBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: Theme.colors.success + '20',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 });

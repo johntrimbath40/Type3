@@ -72,6 +72,7 @@ function NavigationGuard({ children }: { children: React.ReactNode }) {
     const inAuthGroup = segments[0] === 'login' || segments[0] === 'signup';
     const inOnboarding = segments[0] === 'onboarding';
     const inDivisionSelection = segments[0] === 'select-division';
+    const inUsernameSelection = segments[0] === 'select-username';
 
     // If onboarding not complete, redirect to onboarding
     if (!onboardingComplete && !inOnboarding) {
@@ -84,15 +85,20 @@ function NavigationGuard({ children }: { children: React.ReactNode }) {
       router.replace('/login');
     } else if (user && inAuthGroup) {
       // User is signed in but on auth screen
-      // Check if user needs to select division
+      // Check if user needs to select division first, then username
       if (userProfile && !userProfile.division) {
         router.replace('/select-division');
+      } else if (userProfile && !userProfile.username) {
+        router.replace('/select-username');
       } else {
         router.replace('/(tabs)');
       }
     } else if (user && userProfile && !userProfile.division && !inDivisionSelection && !inAuthGroup) {
       // User is signed in but hasn't selected a division yet
       router.replace('/select-division');
+    } else if (user && userProfile && userProfile.division && !userProfile.username && !inUsernameSelection && !inDivisionSelection && !inAuthGroup) {
+      // User has division but no username
+      router.replace('/select-username');
     }
   }, [user, userProfile, loading, segments, onboardingComplete]);
 

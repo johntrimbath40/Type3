@@ -10,6 +10,7 @@ import {
   Image,
   TextInput,
   Linking,
+  Modal,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -123,6 +124,7 @@ export default function ProfileScreen() {
   const [userRank, setUserRank] = useState<number>(0);
   const [viewedProfile, setViewedProfile] = useState<UserProfile | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(false);
+  const [showPhotoModal, setShowPhotoModal] = useState(false);
   const { user, userProfile, signOut, deleteAccount, loading, refreshUserProfile } = useAuth();
   const { showAlert, showError, showSuccess, showConfirm } = useAlert();
 
@@ -299,48 +301,41 @@ export default function ProfileScreen() {
   const handleChangeProfilePicture = async () => {
     if (!user) return;
 
-    showConfirm(
-      'Change Profile Picture',
-      'Choose a photo from your library',
-      async () => {
+    try {
+      // Request permission first
+      const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      // Allow both full access AND limited access (iOS 14+ "Select Photos..." option)
+      const hasAccess = permissionResult.granted || permissionResult.accessPrivileges === 'limited';
+
+      if (!hasAccess) {
+        showError('Permission Required', 'Please allow access to your photo library in Settings to upload a profile picture.');
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      });
+
+      if (!result.canceled && result.assets[0]) {
+        setUploadingPhoto(true);
         try {
-          // Request permission first
-          const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-
-          // Allow both full access AND limited access (iOS 14+ "Select Photos..." option)
-          const hasAccess = permissionResult.granted || permissionResult.accessPrivileges === 'limited';
-
-          if (!hasAccess) {
-            showError('Permission Required', 'Please allow access to your photo library in Settings to upload a profile picture.');
-            return;
-          }
-
-          const result = await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ['images'],
-            allowsEditing: true,
-            aspect: [1, 1],
-            quality: 0.8,
-          });
-
-          if (!result.canceled && result.assets[0]) {
-            setUploadingPhoto(true);
-            try {
-              const photoURL = await uploadProfilePicture(user.uid, result.assets[0].uri);
-              await updateUserProfile(user.uid, { photoURL });
-              await refreshUserProfile();
-              showSuccess('Success', 'Profile picture updated!');
-            } catch (error: any) {
-              showError('Upload Failed', error.message);
-            } finally {
-              setUploadingPhoto(false);
-            }
-          }
+          const photoURL = await uploadProfilePicture(user.uid, result.assets[0].uri);
+          await updateUserProfile(user.uid, { photoURL });
+          await refreshUserProfile();
+          showSuccess('Success', 'Profile picture updated!');
         } catch (error: any) {
-          showError('Error', 'Failed to pick image');
+          showError('Upload Failed', error.message);
+        } finally {
+          setUploadingPhoto(false);
         }
-      },
-      { confirmText: 'Choose Photo' }
-    );
+      }
+    } catch (error: any) {
+      showError('Error', 'Failed to pick image');
+    }
   };
 
   const handleShareSubmission = (submission: Submission) => {
@@ -367,7 +362,8 @@ export default function ProfileScreen() {
   const actualCompletedCount = approvedSubmissions.length;
 
   const profile = {
-    username: displayProfile?.displayName || 'User',
+    displayName: displayProfile?.displayName || 'User',
+    username: displayProfile?.username || null,
     avatar: displayProfile?.avatar || '💪',
     photoURL: displayProfile?.photoURL || null,
     totalCompleted: actualCompletedCount,
@@ -426,11 +422,11 @@ export default function ProfileScreen() {
             <View style={styles.profileCard}>
               {/* Avatar */}
               <View style={styles.avatarSection}>
-                <Pressable
-                  onPress={isViewingOther ? undefined : handleChangeProfilePicture}
-                  disabled={uploadingPhoto || isViewingOther}
-                  style={({ pressed }) => [pressed && !isViewingOther && { opacity: 0.8 }]}>
-                  <View style={styles.avatarWrapper}>
+                <View style={styles.avatarWrapper}>
+                  {/* Tap photo to enlarge */}
+                  <Pressable
+                    onPress={() => profile.photoURL && setShowPhotoModal(true)}
+                    style={({ pressed }) => [pressed && profile.photoURL && { opacity: 0.8 }]}>
                     <ProgressRing progress={completionPercent} size={100} strokeWidth={2} color={Theme.colors.accent} />
                     <View style={styles.avatarInner}>
                       {uploadingPhoto ? (
@@ -441,14 +437,21 @@ export default function ProfileScreen() {
                         <Icon name="user" size={36} color={Theme.colors.text.primary} strokeWidth={1.5} />
                       )}
                     </View>
-                    {!isViewingOther && (
-                      <View style={styles.editBadge}>
-                        <Icon name="camera" size={12} color={Theme.colors.text.primary} strokeWidth={1.5} />
-                      </View>
-                    )}
-                  </View>
-                </Pressable>
-                <Text style={styles.username}>{profile.username}</Text>
+                  </Pressable>
+                  {/* Edit badge - only on own profile */}
+                  {!isViewingOther && (
+                    <Pressable
+                      onPress={handleChangeProfilePicture}
+                      disabled={uploadingPhoto}
+                      style={({ pressed }) => [styles.editBadge, pressed && { opacity: 0.7 }]}>
+                      <Icon name="camera" size={12} color={Theme.colors.text.primary} strokeWidth={1.5} />
+                    </Pressable>
+                  )}
+                </View>
+                <Text style={styles.displayName}>{profile.displayName}</Text>
+                {profile.username && (
+                  <Text style={styles.usernameText}>@{profile.username}</Text>
+                )}
 
                 {/* Division Badge */}
                 {isViewingOther ? (
@@ -758,24 +761,29 @@ export default function ProfileScreen() {
                     onPress={() => approvedSubmissions.length > 0 && toggleSection('approved')}
                     isExpanded={expandedSection === 'approved'}
                   />
-                  <StatCard
-                    label="Pending"
-                    value={pendingSubmissions.length}
-                    icon="clock"
-                    color={Theme.colors.warning}
-                    delay={350}
-                    onPress={() => pendingSubmissions.length > 0 && toggleSection('pending')}
-                    isExpanded={expandedSection === 'pending'}
-                  />
-                  <StatCard
-                    label="Rejected"
-                    value={rejectedSubmissions.length}
-                    icon="x"
-                    color={Theme.colors.error}
-                    delay={400}
-                    onPress={() => rejectedSubmissions.length > 0 && toggleSection('rejected')}
-                    isExpanded={expandedSection === 'rejected'}
-                  />
+                  {/* Only show Pending/Rejected on own profile */}
+                  {!isViewingOther && (
+                    <>
+                      <StatCard
+                        label="Pending"
+                        value={pendingSubmissions.length}
+                        icon="clock"
+                        color={Theme.colors.warning}
+                        delay={350}
+                        onPress={() => pendingSubmissions.length > 0 && toggleSection('pending')}
+                        isExpanded={expandedSection === 'pending'}
+                      />
+                      <StatCard
+                        label="Rejected"
+                        value={rejectedSubmissions.length}
+                        icon="x"
+                        color={Theme.colors.error}
+                        delay={400}
+                        onPress={() => rejectedSubmissions.length > 0 && toggleSection('rejected')}
+                        isExpanded={expandedSection === 'rejected'}
+                      />
+                    </>
+                  )}
                 </View>
               </View>
             </View>
@@ -967,6 +975,32 @@ export default function ProfileScreen() {
           submission={selectedSubmission}
           userName={displayProfile?.displayName}
         />
+
+        {/* Fullscreen Photo Modal */}
+        <Modal
+          visible={showPhotoModal}
+          transparent={true}
+          animationType="fade"
+          onRequestClose={() => setShowPhotoModal(false)}>
+          <Pressable
+            style={styles.photoModalBackdrop}
+            onPress={() => setShowPhotoModal(false)}>
+            <View style={styles.photoModalContent}>
+              {profile.photoURL && (
+                <Image
+                  source={{ uri: profile.photoURL }}
+                  style={styles.photoModalImage}
+                  resizeMode="contain"
+                />
+              )}
+              <Pressable
+                style={styles.photoModalClose}
+                onPress={() => setShowPhotoModal(false)}>
+                <Icon name="x" size={24} color={Theme.colors.text.primary} strokeWidth={1.5} />
+              </Pressable>
+            </View>
+          </Pressable>
+        </Modal>
       </SafeAreaView>
     </View>
   );
@@ -1068,12 +1102,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     ...Theme.borders.thin,
   },
-  username: {
+  displayName: {
     fontFamily: Theme.typography.fontFamily.light,
     fontSize: Theme.typography.size['3xl'],
     color: Theme.colors.text.primary,
     letterSpacing: Theme.typography.tracking.wider,
-    marginBottom: 4,
+    marginBottom: 2,
+  },
+  usernameText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.secondary,
+    letterSpacing: Theme.typography.tracking.wide,
+    marginBottom: 8,
   },
   completionText: {
     fontFamily: Theme.typography.fontFamily.light,
@@ -1753,5 +1794,35 @@ const styles = StyleSheet.create({
     fontSize: Theme.typography.size.sm,
     color: Theme.colors.error,
     letterSpacing: Theme.typography.tracking.wide,
+  },
+  // Photo modal styles
+  photoModalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.95)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  photoModalContent: {
+    width: '100%',
+    height: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  photoModalImage: {
+    width: width - 40,
+    height: width - 40,
+    borderRadius: 20,
+  },
+  photoModalClose: {
+    position: 'absolute',
+    top: 60,
+    right: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: Theme.colors.card,
+    justifyContent: 'center',
+    alignItems: 'center',
+    ...Theme.borders.thin,
   },
 });

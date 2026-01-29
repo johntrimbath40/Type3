@@ -115,6 +115,63 @@ export async function updateUserProfile(
   });
 }
 
+// Check if a username is available
+export async function isUsernameAvailable(username: string, excludeUserId?: string): Promise<boolean> {
+  const normalizedUsername = username.toLowerCase();
+  const q = query(usersCollection, where('username', '==', normalizedUsername));
+  const snapshot = await getDocs(q);
+
+  if (snapshot.empty) {
+    return true;
+  }
+
+  // If excluding a user (for updates), check if the only match is that user
+  if (excludeUserId && snapshot.size === 1) {
+    return snapshot.docs[0].id === excludeUserId;
+  }
+
+  return false;
+}
+
+// Set username for a user (with uniqueness check)
+export async function setUsername(userId: string, username: string): Promise<{ success: boolean; error?: string }> {
+  const normalizedUsername = username.toLowerCase();
+
+  // Use a transaction to ensure atomicity
+  try {
+    await runTransaction(db, async (transaction) => {
+      // Check if username is already taken
+      const q = query(usersCollection, where('username', '==', normalizedUsername));
+      const snapshot = await getDocs(q);
+
+      // Check if taken by someone else
+      const takenByOther = snapshot.docs.some(doc => doc.id !== userId);
+      if (takenByOther) {
+        throw new Error('Username is already taken');
+      }
+
+      // Set the username
+      const userRef = doc(usersCollection, userId);
+      transaction.update(userRef, {
+        username: normalizedUsername,
+        lastActiveAt: serverTimestamp(),
+      });
+    });
+
+    return { success: true };
+  } catch (error: any) {
+    return { success: false, error: error.message || 'Failed to set username' };
+  }
+}
+
+// Admin function to change a user's username
+export async function adminChangeUsername(
+  userId: string,
+  newUsername: string
+): Promise<{ success: boolean; error?: string }> {
+  return setUsername(userId, newUsername);
+}
+
 // Delete all user data (profile and submissions) - required for App Store compliance
 export async function deleteUserData(userId: string): Promise<void> {
   const batch = writeBatch(db);
@@ -870,6 +927,7 @@ export function subscribeToLeaderboard(
         return {
           id: doc.id,
           displayName: data.displayName || 'Unknown',
+          username: data.username || undefined,
           avatar: data.avatar || '💪',
           photoURL: data.photoURL || undefined,
           completedChallenges: data.completedChallenges || 0,
