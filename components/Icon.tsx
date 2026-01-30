@@ -86,6 +86,9 @@ import {
   Link,
   Instagram,
   AtSign,
+  Sprout,
+  Layers,
+  Rocket,
   type LucideIcon,
 } from 'lucide-react-native';
 import { Theme } from '@/constants/theme';
@@ -173,7 +176,10 @@ export type IconName =
   | 'external-link'
   | 'link'
   | 'instagram'
-  | 'at-sign';
+  | 'at-sign'
+  | 'sprout'
+  | 'layers'
+  | 'rocket';
 
 // Icon map
 const iconMap: Record<IconName, LucideIcon> = {
@@ -259,6 +265,9 @@ const iconMap: Record<IconName, LucideIcon> = {
   link: Link,
   instagram: Instagram,
   'at-sign': AtSign,
+  sprout: Sprout,
+  layers: Layers,
+  rocket: Rocket,
 };
 
 // Category icon mapping

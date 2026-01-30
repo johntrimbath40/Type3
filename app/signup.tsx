@@ -18,6 +18,12 @@ import { Theme } from '@/constants/theme';
 import { Icon } from '@/components/Icon';
 import { useAuth } from '@/context/AuthContext';
 import { useAlert } from '@/context/AlertContext';
+import { useOnboarding } from '@/context/OnboardingContext';
+import { updateUserProfile } from '@/services/firestore';
+
+const WAIVER_VERSION = '1.0';
+const TERMS_VERSION = '1.0';
+const PRIVACY_VERSION = '1.0';
 
 export default function SignupScreen() {
   const [displayName, setDisplayName] = useState('');
@@ -25,8 +31,11 @@ export default function SignupScreen() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const { signUp } = useAuth();
+  const [agreedToTerms, setAgreedToTerms] = useState(false);
+  const [agreedToWaiver, setAgreedToWaiver] = useState(false);
+  const { signUp, user } = useAuth();
   const { showError } = useAlert();
+  const { getSurveyData, clearSurveyData } = useOnboarding();
 
   const handleSignup = async () => {
     if (!displayName.trim() || !email.trim() || !password.trim()) {
@@ -44,11 +53,56 @@ export default function SignupScreen() {
       return;
     }
 
+    if (!agreedToTerms) {
+      showError('Agreement Required', 'You must agree to the Terms of Service and Privacy Policy to create an account');
+      return;
+    }
+
+    if (!agreedToWaiver) {
+      showError('Waiver Required', 'You must agree to the Assumption of Risk and Liability Waiver to create an account');
+      return;
+    }
+
     setLoading(true);
     try {
-      await signUp(email.trim(), password, displayName.trim());
-      // Navigate to division selection after signup
-      router.replace('/select-division');
+      const userCredential = await signUp(email.trim(), password, displayName.trim());
+
+      // Create agreement records
+      const agreementTimestamp = new Date().toISOString();
+      const termsAgreement = {
+        agreedAt: agreementTimestamp,
+        version: TERMS_VERSION,
+      };
+      const privacyAgreement = {
+        agreedAt: agreementTimestamp,
+        version: PRIVACY_VERSION,
+      };
+      const waiverAgreement = {
+        agreedAt: agreementTimestamp,
+        version: WAIVER_VERSION,
+      };
+
+      // Apply survey data and legal agreements
+      const surveyData = await getSurveyData();
+      if (userCredential?.uid) {
+        await updateUserProfile(userCredential.uid, {
+          division: surveyData?.division,
+          termsAgreement,
+          privacyAgreement,
+          waiverAgreement,
+          onboardingData: surveyData ? {
+            experienceLevel: surveyData.experienceLevel,
+            categories: surveyData.categories,
+            goals: surveyData.goals,
+            country: surveyData.country,
+            state: surveyData.state,
+            completedAt: agreementTimestamp,
+          } : undefined,
+        });
+        await clearSurveyData();
+      }
+
+      // Navigation guard will handle routing to select-username
     } catch (error: any) {
       showError('Sign Up Failed', error.message);
     } finally {
@@ -162,27 +216,54 @@ export default function SignupScreen() {
                 )}
               </Pressable>
 
-              <Text style={styles.termsText}>
-                By creating an account, you confirm you are at least 18 years old and agree to our{' '}
-                <Text
-                  style={styles.termsLink}
-                  onPress={() => Linking.openURL('https://type3.app/terms.html')}>
-                  Terms of Service
-                </Text>
-                ,{' '}
-                <Text
-                  style={styles.termsLink}
-                  onPress={() => Linking.openURL('https://type3.app/privacy.html')}>
-                  Privacy Policy
-                </Text>
-                , and{' '}
-                <Text
-                  style={styles.termsLink}
-                  onPress={() => Linking.openURL('https://type3.app/waiver.html')}>
-                  Liability Waiver
-                </Text>
-                .
-              </Text>
+              {/* Legal Agreements */}
+              <View style={styles.agreementSection}>
+                {/* Terms & Privacy Checkbox */}
+                <Pressable
+                  style={styles.agreementRow}
+                  onPress={() => setAgreedToTerms(!agreedToTerms)}
+                  disabled={loading}>
+                  <View style={[styles.checkbox, agreedToTerms && styles.checkboxChecked]}>
+                    {agreedToTerms && (
+                      <Icon name="check" size={14} color={Theme.colors.text.inverse} strokeWidth={2} />
+                    )}
+                  </View>
+                  <Text style={styles.agreementText}>
+                    I am at least 18 years old and agree to the{' '}
+                    <Text
+                      style={styles.termsLink}
+                      onPress={() => Linking.openURL('https://www.type3app.com/terms.html')}>
+                      Terms of Service
+                    </Text>
+                    {' '}and{' '}
+                    <Text
+                      style={styles.termsLink}
+                      onPress={() => Linking.openURL('https://www.type3app.com/privacy.html')}>
+                      Privacy Policy
+                    </Text>
+                  </Text>
+                </Pressable>
+
+                {/* Waiver Checkbox */}
+                <Pressable
+                  style={styles.agreementRow}
+                  onPress={() => setAgreedToWaiver(!agreedToWaiver)}
+                  disabled={loading}>
+                  <View style={[styles.checkbox, agreedToWaiver && styles.checkboxChecked]}>
+                    {agreedToWaiver && (
+                      <Icon name="check" size={14} color={Theme.colors.text.inverse} strokeWidth={2} />
+                    )}
+                  </View>
+                  <Text style={styles.agreementText}>
+                    I have read and agree to the{' '}
+                    <Text
+                      style={styles.termsLink}
+                      onPress={() => Linking.openURL('https://www.type3app.com/waiver.html')}>
+                      Assumption of Risk and Liability Waiver
+                    </Text>
+                  </Text>
+                </Pressable>
+              </View>
 
               <View style={styles.loginPrompt}>
                 <Text style={styles.loginText}>Already have an account?</Text>
@@ -316,16 +397,39 @@ const styles = StyleSheet.create({
     color: Theme.colors.text.primary,
     fontSize: Theme.typography.size.sm,
   },
-  termsText: {
+  agreementSection: {
+    marginTop: 20,
+    gap: 16,
+  },
+  agreementRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  checkbox: {
+    width: 24,
+    height: 24,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: Theme.colors.border,
+    backgroundColor: Theme.colors.cardElevated,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 2,
+  },
+  checkboxChecked: {
+    backgroundColor: Theme.colors.accent,
+    borderColor: Theme.colors.accent,
+  },
+  agreementText: {
+    flex: 1,
     fontFamily: Theme.typography.fontFamily.light,
-    fontSize: Theme.typography.size.xs,
-    color: Theme.colors.text.muted,
-    textAlign: 'center',
-    marginTop: 16,
-    lineHeight: 18,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.secondary,
+    lineHeight: 20,
   },
   termsLink: {
-    color: Theme.colors.text.secondary,
+    color: Theme.colors.text.primary,
     textDecorationLine: 'underline',
   },
 });

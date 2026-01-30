@@ -25,7 +25,7 @@ interface AuthContextType {
   userProfile: UserProfile | null;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string, displayName: string) => Promise<void>;
+  signUp: (email: string, password: string, displayName: string) => Promise<{ uid: string } | undefined>;
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<void>;
   refreshUserProfile: () => Promise<void>;
@@ -178,7 +178,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   };
 
   // Sign up with email, password, and display name
-  const signUp = async (email: string, password: string, displayName: string) => {
+  const signUp = async (email: string, password: string, displayName: string): Promise<{ uid: string } | undefined> => {
     try {
       // Create Firebase Auth user
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
@@ -193,6 +193,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
       });
 
       setUserProfile(profile);
+
+      return { uid: userCredential.user.uid };
     } catch (error: any) {
       // Re-throw with user-friendly message
       if (error.code === 'auth/email-already-in-use') {

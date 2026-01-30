@@ -37,6 +37,7 @@ import {
   ADMIN_EMAIL,
 } from '@/services/firestore';
 import { Submission } from '@/types/firebase';
+import { useStoreReview } from '@/hooks/useStoreReview';
 
 const { width, height } = Dimensions.get('window');
 
@@ -47,6 +48,7 @@ interface SubmissionWithUser extends Submission {
 export default function AdminScreen() {
   const { user, loading } = useAuth();
   const { showAlert, showError, showSuccess, showInfo, showConfirm } = useAlert();
+  const { forcePrompt, resetPromptData } = useStoreReview();
   const [submissions, setSubmissions] = useState<SubmissionWithUser[]>([]);
   const [loadingSubmissions, setLoadingSubmissions] = useState(true);
   const [processingId, setProcessingId] = useState<string | null>(null);
@@ -636,6 +638,71 @@ export default function AdminScreen() {
                   </>
                 )}
               </Pressable>
+            </View>
+          </Animated.View>
+
+          {/* Preview Onboarding Tool */}
+          <Animated.View entering={FadeInDown.delay(450).duration(400)} style={styles.toolCard}>
+            <View style={styles.toolHeader}>
+              <Icon name="play" size={20} color={Theme.colors.info} strokeWidth={1.5} />
+              <Text style={styles.toolTitle}>Preview Onboarding</Text>
+            </View>
+            <Text style={styles.toolDescription}>
+              Preview the new user onboarding flow without signing out.
+            </Text>
+            <View style={styles.toolContent}>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.syncAllButton,
+                  { backgroundColor: Theme.colors.info },
+                  pressed && { opacity: 0.8 },
+                ]}
+                onPress={() => router.push('/onboarding-new')}>
+                <Icon name="eye" size={18} color={Theme.colors.text.inverse} strokeWidth={1.5} />
+                <Text style={styles.syncAllButtonText}>Preview Onboarding</Text>
+              </Pressable>
+            </View>
+          </Animated.View>
+
+          {/* Test Store Review Tool */}
+          <Animated.View entering={FadeInDown.delay(500).duration(400)} style={[styles.toolCard, { marginTop: 16 }]}>
+            <View style={styles.toolHeader}>
+              <Icon name="star" size={20} color={Theme.colors.warning} strokeWidth={1.5} />
+              <Text style={styles.toolTitle}>Test Store Review</Text>
+            </View>
+            <Text style={styles.toolDescription}>
+              Test the App Store review prompt. Reviews are automatically requested at milestones (3, 10, 25, 50, 75, 100 challenges).
+            </Text>
+            <View style={styles.toolContent}>
+              <View style={styles.toolInputRow}>
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.syncAllButton,
+                    { backgroundColor: Theme.colors.warning, flex: 1 },
+                    pressed && { opacity: 0.8 },
+                  ]}
+                  onPress={async () => {
+                    const result = await forcePrompt();
+                    if (!result) {
+                      showInfo('Not Available', 'Store review is not available on this device or simulator.');
+                    }
+                  }}>
+                  <Icon name="star" size={18} color={Theme.colors.text.inverse} strokeWidth={1.5} />
+                  <Text style={styles.syncAllButtonText}>Test Review Prompt</Text>
+                </Pressable>
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.toolButton,
+                    { backgroundColor: Theme.colors.cardElevated },
+                    pressed && { opacity: 0.8 },
+                  ]}
+                  onPress={async () => {
+                    await resetPromptData();
+                    showSuccess('Reset', 'Review prompt data has been reset.');
+                  }}>
+                  <Text style={[styles.toolButtonText, { color: Theme.colors.text.secondary }]}>Reset</Text>
+                </Pressable>
+              </View>
             </View>
           </Animated.View>
 

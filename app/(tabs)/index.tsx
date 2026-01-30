@@ -1,5 +1,5 @@
-import { useState, useEffect, useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState, useEffect, useMemo, useRef } from 'react';
+import { Pressable, StyleSheet, Text, View, Modal, ScrollView } from 'react-native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
@@ -11,6 +11,7 @@ import { subscribeToCompletedChallengesWithData } from '@/services/firestore';
 import ChallengeModal from '@/components/ChallengeModal';
 import ShareModal, { ShareableChallenge } from '@/components/ShareModal';
 import { Submission } from '@/types/firebase';
+import { useStoreReview } from '@/hooks/useStoreReview';
 
 const TOTAL_CHALLENGES = 100;
 
@@ -97,9 +98,25 @@ export default function HomeScreen() {
   const [challengeModalVisible, setChallengeModalVisible] = useState(false);
   const [shareModalVisible, setShareModalVisible] = useState(false);
   const [selectedShareChallenge, setSelectedShareChallenge] = useState<ShareableChallenge | null>(null);
+  const [bountyModalVisible, setBountyModalVisible] = useState(false);
+  const { checkMilestoneAndPrompt } = useStoreReview();
+  const previousCompletedRef = useRef<number>(0);
 
   const completedChallenges = userProfile?.completedChallenges || 0;
   const progressPercent = (completedChallenges / TOTAL_CHALLENGES) * 100;
+
+  // Check for review prompt when completed challenges increases
+  useEffect(() => {
+    // Only check if the count actually increased (not on initial load)
+    if (completedChallenges > previousCompletedRef.current && previousCompletedRef.current > 0) {
+      // Small delay to let any celebration UI show first
+      const timer = setTimeout(() => {
+        checkMilestoneAndPrompt(completedChallenges);
+      }, 2000);
+      return () => clearTimeout(timer);
+    }
+    previousCompletedRef.current = completedChallenges;
+  }, [completedChallenges, checkMilestoneAndPrompt]);
 
   // Challenge of the Week
   const weeklyChallenge = useMemo(() => getChallengeOfTheWeek(), []);
@@ -164,6 +181,14 @@ export default function HomeScreen() {
             <Text style={styles.tagline}>CLIMB THE LEADERBOARD</Text>
           </View>
 
+          {/* Main CTA Button */}
+          <Pressable
+            style={({ pressed }) => [styles.mainButton, pressed && styles.buttonPressed]}
+            onPress={() => router.push('/challenges')}>
+            <Text style={styles.buttonText}>START CHALLENGE</Text>
+            <Icon name="arrow-right" size={18} color={Theme.colors.text.inverse} strokeWidth={2} />
+          </Pressable>
+
           {/* Challenge of the Week */}
           <Pressable
             style={({ pressed }) => [
@@ -212,12 +237,27 @@ export default function HomeScreen() {
             </View>
           </Pressable>
 
-          {/* Main CTA Button */}
+          {/* Bounty Card */}
           <Pressable
-            style={({ pressed }) => [styles.mainButton, pressed && styles.buttonPressed]}
-            onPress={() => router.push('/challenges')}>
-            <Text style={styles.buttonText}>START CHALLENGE</Text>
-            <Icon name="arrow-right" size={18} color={Theme.colors.text.inverse} strokeWidth={2} />
+            style={({ pressed }) => [
+              styles.bountyCard,
+              pressed && styles.bountyCardPressed,
+            ]}
+            onPress={() => setBountyModalVisible(true)}
+          >
+            <View style={styles.bountyHeader}>
+              <Text style={styles.bountyLabel}>THE BOUNTY</Text>
+              <View style={styles.bountyBadge}>
+                <Text style={styles.bountyBadgeText}>UNCLAIMED</Text>
+              </View>
+            </View>
+            <Text style={styles.bountyAmount}>$1,000</Text>
+            <Text style={styles.bountySubtext}>COMPLETE ALL 100 CHALLENGES TO CLAIM</Text>
+            <View style={styles.bountyStats}>
+              <Text style={styles.bountyStatText}>0 WINNERS</Text>
+              <Text style={styles.bountyDot}>•</Text>
+              <Text style={styles.bountyStatText}>TAP FOR RULES</Text>
+            </View>
           </Pressable>
 
           {/* Progress Card - Compact */}
@@ -266,6 +306,122 @@ export default function HomeScreen() {
         challenge={selectedShareChallenge}
         onClose={() => setShareModalVisible(false)}
       />
+
+      {/* Bounty Modal */}
+      <Modal
+        visible={bountyModalVisible}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setBountyModalVisible(false)}
+      >
+        <View style={styles.bountyModalContainer}>
+          <SafeAreaView style={styles.bountyModalSafeArea}>
+            {/* Modal Header */}
+            <View style={styles.bountyModalHeader}>
+              <Text style={styles.bountyModalTitle}>THE BOUNTY</Text>
+              <Pressable
+                style={styles.bountyModalClose}
+                onPress={() => setBountyModalVisible(false)}
+              >
+                <Icon name="x" size={24} color={Theme.colors.text.primary} strokeWidth={1.5} />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              style={styles.bountyModalScroll}
+              contentContainerStyle={styles.bountyModalContent}
+              showsVerticalScrollIndicator={false}
+            >
+              {/* Current Bounty Display */}
+              <View style={styles.bountyModalAmountCard}>
+                <Text style={styles.bountyModalAmountLabel}>CURRENT BOUNTY</Text>
+                <Text style={styles.bountyModalAmount}>$1,000</Text>
+                <View style={styles.bountyModalWinners}>
+                  <Text style={styles.bountyModalWinnersText}>0 WINNERS TO DATE</Text>
+                </View>
+              </View>
+
+              {/* Rules Sections */}
+              <View style={styles.bountyRulesSection}>
+                <Text style={styles.bountyRulesSectionTitle}>1. ELIGIBILITY</Text>
+                <Text style={styles.bountyRulesText}>
+                  • Open to all Type3 users with a verified account{'\n'}
+                  • Must be 18 years or older{'\n'}
+                  • Males must compete in the Open division{'\n'}
+                  • Females may compete in either the Open or Women's division{'\n'}
+                  • Must complete all 100 challenges with approved submissions{'\n'}
+                  • Each challenge must meet the required standard for your division
+                </Text>
+              </View>
+
+              <View style={styles.bountyRulesSection}>
+                <Text style={styles.bountyRulesSectionTitle}>2. VERIFICATION</Text>
+                <Text style={styles.bountyRulesText}>
+                  • Video proof is required for most challenges{'\n'}
+                  • Screenshots are accepted for events that cannot realistically be recorded (e.g., 100-mile races, multi-hour events){'\n'}
+                  • Videos must clearly show the full attempt from start to finish{'\n'}
+                  • Your face or identifiable features must be visible{'\n'}
+                  • Type3 reserves the right to request additional verification{'\n'}
+                  • Submissions may be reviewed by our verification team
+                </Text>
+              </View>
+
+              <View style={styles.bountyRulesSection}>
+                <Text style={styles.bountyRulesSectionTitle}>3. CLAIMING THE BOUNTY</Text>
+                <Text style={styles.bountyRulesText}>
+                  • Upon completing all 100 challenges, contact Type3 to initiate claim{'\n'}
+                  • Final verification review will be conducted{'\n'}
+                  • Payment processed within 30 days of verification{'\n'}
+                  • Winner receives the full bounty amount at time of completion{'\n'}
+                  • Payment via PayPal, Venmo, or bank transfer (US residents)
+                </Text>
+              </View>
+
+              <View style={styles.bountyRulesSection}>
+                <Text style={styles.bountyRulesSectionTitle}>4. BOUNTY GROWTH</Text>
+                <Text style={styles.bountyRulesText}>
+                  • The bounty may grow over time through sponsorships and promotions{'\n'}
+                  • Bounty amount at time of your 100th completion is the amount you receive{'\n'}
+                  • Type3 may add bonus bounties for specific achievements
+                </Text>
+              </View>
+
+              <View style={styles.bountyRulesSection}>
+                <Text style={styles.bountyRulesSectionTitle}>5. APP DISCONTINUATION</Text>
+                <Text style={styles.bountyRulesText}>
+                  • If Type3 is discontinued before anyone claims the bounty, the full amount will be donated to a charity of Type3's choice{'\n'}
+                  • Users will be notified 90 days before any planned discontinuation
+                </Text>
+              </View>
+
+              <View style={styles.bountyRulesSection}>
+                <Text style={styles.bountyRulesSectionTitle}>6. OWNERSHIP TRANSFER</Text>
+                <Text style={styles.bountyRulesText}>
+                  • If Type3 is acquired or ownership transfers, the bounty obligation transfers to the new owner{'\n'}
+                  • All existing progress and claims will be honored
+                </Text>
+              </View>
+
+              <View style={styles.bountyRulesSection}>
+                <Text style={styles.bountyRulesSectionTitle}>7. GENERAL</Text>
+                <Text style={styles.bountyRulesText}>
+                  • Type3 reserves the right to disqualify users for cheating or fraud{'\n'}
+                  • Decisions by Type3 verification team are final{'\n'}
+                  • Rules may be updated with 30 days notice to users{'\n'}
+                  • By participating, you agree to these terms
+                </Text>
+              </View>
+
+              {/* Footer */}
+              <View style={styles.bountyModalFooter}>
+                <Text style={styles.bountyModalFooterText}>
+                  Questions? Contact us at climb@type3app.com
+                </Text>
+              </View>
+            </ScrollView>
+          </SafeAreaView>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -310,8 +466,73 @@ const styles = StyleSheet.create({
     width: '100%',
     backgroundColor: Theme.colors.card,
     borderRadius: Theme.radius.md,
-    marginTop: 32,
+    marginTop: 16,
     ...Theme.borders.thin,
+  },
+  // Bounty card styles
+  bountyCard: {
+    width: '100%',
+    backgroundColor: Theme.colors.card,
+    borderRadius: Theme.radius.md,
+    marginTop: 16,
+    padding: 20,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#2a2a2a',
+  },
+  bountyHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 8,
+  },
+  bountyLabel: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    letterSpacing: Theme.typography.tracking.widest,
+  },
+  bountyBadge: {
+    backgroundColor: '#1a1a1a',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 4,
+  },
+  bountyBadgeText: {
+    fontFamily: Theme.typography.fontFamily.medium,
+    fontSize: 8,
+    color: Theme.colors.warning,
+    letterSpacing: Theme.typography.tracking.wider,
+  },
+  bountyAmount: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: 48,
+    color: Theme.colors.text.primary,
+    letterSpacing: Theme.typography.tracking.wide,
+  },
+  bountySubtext: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    letterSpacing: Theme.typography.tracking.wide,
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  bountyStats: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 12,
+  },
+  bountyStatText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: 9,
+    color: Theme.colors.text.muted,
+    letterSpacing: Theme.typography.tracking.wide,
+  },
+  bountyDot: {
+    fontSize: 9,
+    color: Theme.colors.text.muted,
   },
   progressContent: {
     flexDirection: 'row',
@@ -398,6 +619,7 @@ const styles = StyleSheet.create({
     width: '100%',
     backgroundColor: Theme.colors.card,
     borderRadius: Theme.radius.md,
+    marginTop: 32,
     marginBottom: 24,
     ...Theme.borders.thin,
     overflow: 'hidden',
@@ -491,5 +713,107 @@ const styles = StyleSheet.create({
     backgroundColor: Theme.colors.success + '20',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  bountyCardPressed: {
+    opacity: 0.9,
+    transform: [{ scale: 0.99 }],
+  },
+  // Bounty Modal styles
+  bountyModalContainer: {
+    flex: 1,
+    backgroundColor: Theme.colors.background,
+  },
+  bountyModalSafeArea: {
+    flex: 1,
+  },
+  bountyModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 16,
+    paddingHorizontal: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: Theme.colors.border,
+  },
+  bountyModalTitle: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.lg,
+    color: Theme.colors.text.primary,
+    letterSpacing: Theme.typography.tracking.widest,
+  },
+  bountyModalClose: {
+    position: 'absolute',
+    right: 16,
+    padding: 4,
+  },
+  bountyModalScroll: {
+    flex: 1,
+  },
+  bountyModalContent: {
+    padding: 20,
+    paddingBottom: 40,
+  },
+  bountyModalAmountCard: {
+    backgroundColor: Theme.colors.card,
+    borderRadius: Theme.radius.lg,
+    padding: 24,
+    alignItems: 'center',
+    marginBottom: 24,
+    borderWidth: 1,
+    borderColor: Theme.colors.accent + '40',
+  },
+  bountyModalAmountLabel: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    letterSpacing: Theme.typography.tracking.widest,
+    marginBottom: 8,
+  },
+  bountyModalAmount: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: 56,
+    color: Theme.colors.text.primary,
+    letterSpacing: Theme.typography.tracking.wide,
+  },
+  bountyModalWinners: {
+    backgroundColor: Theme.colors.cardElevated,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 4,
+    marginTop: 12,
+  },
+  bountyModalWinnersText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
+    letterSpacing: Theme.typography.tracking.wide,
+  },
+  bountyRulesSection: {
+    marginBottom: 20,
+  },
+  bountyRulesSectionTitle: {
+    fontFamily: Theme.typography.fontFamily.regular,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.primary,
+    letterSpacing: Theme.typography.tracking.wider,
+    marginBottom: 8,
+  },
+  bountyRulesText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.secondary,
+    lineHeight: 22,
+  },
+  bountyModalFooter: {
+    marginTop: 16,
+    paddingTop: 20,
+    borderTopWidth: 1,
+    borderTopColor: Theme.colors.border,
+    alignItems: 'center',
+  },
+  bountyModalFooterText: {
+    fontFamily: Theme.typography.fontFamily.light,
+    fontSize: Theme.typography.size.xs,
+    color: Theme.colors.text.muted,
   },
 });

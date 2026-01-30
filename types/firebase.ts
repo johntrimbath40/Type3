@@ -5,6 +5,23 @@ import { Timestamp } from 'firebase/firestore';
 // Division type for users
 export type Division = 'open' | 'womens';
 
+// Onboarding data collected during signup
+export interface OnboardingData {
+  experienceLevel: 'beginner' | 'intermediate' | 'advanced' | 'elite';
+  categories: string[]; // e.g., ['strength', 'endurance', 'calisthenics']
+  goals: string[]; // e.g., ['build_muscle', 'get_stronger', 'compete']
+  country: string; // e.g., 'United States', 'Canada'
+  state?: string; // US state, e.g., 'Texas', 'California'
+  completedAt: string; // ISO date string
+}
+
+// Legal agreement record
+export interface LegalAgreement {
+  agreedAt: string; // ISO date string
+  version: string; // Version of the agreement (e.g., "1.0")
+  ipAddress?: string; // Optional IP address for extra verification
+}
+
 // User profile stored in Firestore
 export interface UserProfile {
   id: string;
@@ -18,10 +35,15 @@ export interface UserProfile {
   height?: string; // User's height (e.g., "5'10\"" or "178 cm")
   weight?: string; // User's weight (e.g., "175 lbs" or "79 kg")
   division?: Division; // User's competition division
+  onboardingData?: OnboardingData; // Onboarding survey responses
   createdAt: Timestamp;
   completedChallenges: number;
   streak: number;
   lastActiveAt?: Timestamp;
+  // Legal agreements
+  waiverAgreement?: LegalAgreement; // Liability waiver agreement
+  termsAgreement?: LegalAgreement; // Terms of service agreement
+  privacyAgreement?: LegalAgreement; // Privacy policy agreement
 }
 
 // Submission status
@@ -96,6 +118,10 @@ export interface UpdateUserProfileInput {
   height?: string;
   weight?: string;
   division?: Division;
+  onboardingData?: OnboardingData;
   completedChallenges?: number;
   streak?: number;
+  waiverAgreement?: LegalAgreement;
+  termsAgreement?: LegalAgreement;
+  privacyAgreement?: LegalAgreement;
 }

@@ -12,7 +12,7 @@ import {
 import { Video, ResizeMode, AVPlaybackStatus } from 'expo-av';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Theme } from '@/constants/theme';
-import { Icon } from '@/components/Icon';
+import { Icon, getIconFromEmoji } from '@/components/Icon';
 import { Submission } from '@/types/firebase';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -22,6 +22,8 @@ interface VideoPlayerModalProps {
   onClose: () => void;
   submission: Submission | null;
   userName?: string;
+  onShare?: (submission: Submission) => void;
+  showShareButton?: boolean;
 }
 
 export default function VideoPlayerModal({
@@ -29,6 +31,8 @@ export default function VideoPlayerModal({
   onClose,
   submission,
   userName,
+  onShare,
+  showShareButton = true,
 }: VideoPlayerModalProps) {
   const insets = useSafeAreaInsets();
   const videoRef = useRef<Video>(null);
@@ -195,7 +199,14 @@ export default function VideoPlayerModal({
             <View style={styles.infoContent}>
               {/* Challenge Icon and Name */}
               <View style={styles.challengeHeader}>
-                <Text style={styles.challengeIcon}>{submission.challengeIcon || '🏆'}</Text>
+                <View style={styles.challengeIconContainer}>
+                  <Icon
+                    name={getIconFromEmoji(submission.challengeIcon || '🏆')}
+                    size={28}
+                    color="#FFFFFF"
+                    strokeWidth={1.5}
+                  />
+                </View>
                 <View style={styles.challengeInfo}>
                   <Text style={styles.challengeName}>{submission.challengeName}</Text>
                   <Text style={styles.resultValue}>{submission.resultValue}</Text>
@@ -215,6 +226,19 @@ export default function VideoPlayerModal({
                   <Text style={styles.metaText}>{formatDate(reviewDate)}</Text>
                 </View>
               </View>
+
+              {/* Share Button */}
+              {showShareButton && onShare && submission.status === 'approved' && (
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.shareButton,
+                    pressed && styles.shareButtonPressed,
+                  ]}
+                  onPress={() => onShare(submission)}>
+                  <Icon name="share" size={20} color={Theme.colors.text.inverse} strokeWidth={2} />
+                  <Text style={styles.shareButtonText}>SHARE</Text>
+                </Pressable>
+              )}
             </View>
           </View>
         </View>
@@ -321,8 +345,13 @@ const styles = StyleSheet.create({
     gap: 16,
     marginBottom: 16,
   },
-  challengeIcon: {
-    fontSize: 40,
+  challengeIconContainer: {
+    width: 52,
+    height: 52,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   challengeInfo: {
     flex: 1,
@@ -355,5 +384,25 @@ const styles = StyleSheet.create({
     fontFamily: Theme.typography.fontFamily.light,
     fontSize: Theme.typography.size.sm,
     color: Theme.colors.text.muted,
+  },
+  shareButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Theme.colors.accent,
+    paddingVertical: 14,
+    borderRadius: Theme.radius.md,
+    marginTop: 16,
+    gap: 10,
+  },
+  shareButtonPressed: {
+    opacity: 0.9,
+    transform: [{ scale: 0.98 }],
+  },
+  shareButtonText: {
+    fontFamily: Theme.typography.fontFamily.regular,
+    fontSize: Theme.typography.size.sm,
+    color: Theme.colors.text.inverse,
+    letterSpacing: Theme.typography.tracking.widest,
   },
 });

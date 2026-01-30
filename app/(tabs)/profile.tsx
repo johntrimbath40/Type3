@@ -346,6 +346,9 @@ export default function ProfileScreen() {
       resultValue: submission.resultValue,
       completedAt: submission.reviewedAt?.toDate() || submission.createdAt?.toDate() || new Date(),
       userName: displayProfile?.displayName || 'User',
+      userLevel: displayProfile?.completedChallenges || 1,
+      mediaUrl: submission.videoUrl,
+      proofType: submission.proofType,
     };
     setChallengeToShare(shareData);
     setShowShareModal(true);
@@ -974,6 +977,11 @@ export default function ProfileScreen() {
           }}
           submission={selectedSubmission}
           userName={displayProfile?.displayName}
+          showShareButton={!isViewingOther}
+          onShare={(sub) => {
+            setShowVideoModal(false);
+            handleShareSubmission(sub);
+          }}
         />
 
         {/* Fullscreen Photo Modal */}

@@ -8,6 +8,8 @@ import {
   Inter_500Medium,
   Inter_600SemiBold,
 } from '@expo-google-fonts/inter';
+import { BebasNeue_400Regular } from '@expo-google-fonts/bebas-neue';
+import { SpaceMono_400Regular } from '@expo-google-fonts/space-mono';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
@@ -70,13 +72,13 @@ function NavigationGuard({ children }: { children: React.ReactNode }) {
     if (loading || onboardingComplete === null) return;
 
     const inAuthGroup = segments[0] === 'login' || segments[0] === 'signup';
-    const inOnboarding = segments[0] === 'onboarding';
-    const inDivisionSelection = segments[0] === 'select-division';
+    const inOnboarding = segments[0] === 'onboarding-new';
     const inUsernameSelection = segments[0] === 'select-username';
+    const inWaiverAgreement = segments[0] === 'agree-waiver';
 
     // If onboarding not complete, redirect to onboarding
     if (!onboardingComplete && !inOnboarding) {
-      router.replace('/onboarding');
+      router.replace('/onboarding-new');
       return;
     }
 
@@ -84,20 +86,19 @@ function NavigationGuard({ children }: { children: React.ReactNode }) {
     if (onboardingComplete && !user && !inAuthGroup && !inOnboarding) {
       router.replace('/login');
     } else if (user && inAuthGroup) {
-      // User is signed in but on auth screen
-      // Check if user needs to select division first, then username
-      if (userProfile && !userProfile.division) {
-        router.replace('/select-division');
+      // User is signed in but on auth screen - check waiver first, then username
+      if (userProfile && !userProfile.waiverAgreement) {
+        router.replace('/agree-waiver');
       } else if (userProfile && !userProfile.username) {
         router.replace('/select-username');
       } else {
         router.replace('/(tabs)');
       }
-    } else if (user && userProfile && !userProfile.division && !inDivisionSelection && !inAuthGroup) {
-      // User is signed in but hasn't selected a division yet
-      router.replace('/select-division');
-    } else if (user && userProfile && userProfile.division && !userProfile.username && !inUsernameSelection && !inDivisionSelection && !inAuthGroup) {
-      // User has division but no username
+    } else if (user && userProfile && !userProfile.waiverAgreement && !inWaiverAgreement && !inAuthGroup) {
+      // User is signed in but hasn't agreed to waiver - MUST agree first
+      router.replace('/agree-waiver');
+    } else if (user && userProfile && userProfile.waiverAgreement && !userProfile.username && !inUsernameSelection && !inAuthGroup && !inWaiverAgreement) {
+      // User is signed in, agreed to waiver, but no username
       router.replace('/select-username');
     }
   }, [user, userProfile, loading, segments, onboardingComplete]);
@@ -119,6 +120,8 @@ function RootLayoutContent() {
     Inter_400Regular,
     Inter_500Medium,
     Inter_600SemiBold,
+    BebasNeue_400Regular,
+    SpaceMono_400Regular,
   });
 
   useEffect(() => {
@@ -135,11 +138,12 @@ function RootLayoutContent() {
     <ThemeProvider value={ObsidianTheme}>
       <NavigationGuard>
         <Stack>
-          <Stack.Screen name="onboarding" options={{ headerShown: false, animation: 'fade' }} />
+          <Stack.Screen name="onboarding-new" options={{ headerShown: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="login" options={{ headerShown: false }} />
           <Stack.Screen name="signup" options={{ headerShown: false }} />
-          <Stack.Screen name="select-division" options={{ headerShown: false }} />
+          <Stack.Screen name="select-username" options={{ headerShown: false }} />
+          <Stack.Screen name="agree-waiver" options={{ headerShown: false }} />
           <Stack.Screen name="challenges" options={{ headerShown: false }} />
           <Stack.Screen name="leaderboard" options={{ headerShown: false }} />
           <Stack.Screen name="profile" options={{ headerShown: false }} />
